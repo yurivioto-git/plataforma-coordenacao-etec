@@ -1,0 +1,9 @@
+{
+  "name": "Plataforma da Coordenação",
+  "short_name": "Coordenação",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#7a1f2b",
+  "icons": []
+}

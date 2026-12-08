@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Alertas{% endblock %}
+{% block conteudo %}
+<h1 class="h3">Alertas e Busca Ativa</h1>
+<p class="text-muted">Alunos com frequência abaixo do mínimo ou dias seguidos de ausência. Em vermelho: sem contato registrado no prazo de 48 h.</p>
+<div class="card"><div class="table-responsive"><table class="table table-hover mb-0 tabela-compacta align-middle">
+  <thead><tr><th>Aluno</th><th>Turma</th><th>Motivo</th><th>Desde</th><th>Contato</th><th></th></tr></thead>
+  <tbody>
+  {% for i in itens %}
+    <tr class="{% if i.alerta.atrasado %}table-danger{% endif %}">
+      <td><a href="{% url 'aluno' i.aluno.pk %}">{{ i.aluno.nome }}</a></td>
+      <td class="small">{{ i.aluno.turma.curso.nome }}<br>{{ i.aluno.turma.rotulo }}</td>
+      <td class="small">{{ i.alerta.get_tipo_display }}<br><span class="text-muted">{{ i.alerta.detalhe }}</span></td>
+      <td class="small">{{ i.alerta.criado_em|date:"d/m H:i" }}</td>
+      <td class="small">{% if i.alerta.tem_contato %}<span class="badge text-bg-success">feito</span>{% elif i.alerta.atrasado %}<span class="badge text-bg-danger">atrasado</span>{% else %}<span class="badge text-bg-warning">pendente</span>{% endif %}</td>
+      <td class="text-end text-nowrap">{% if i.whatsapp %}<a class="btn btn-sm btn-success" target="_blank" rel="noopener" href="{{ i.whatsapp }}">WhatsApp</a>{% endif %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'aluno' i.aluno.pk %}">Registrar</a></td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6" class="text-center text-muted py-4">Nenhum alerta aberto. 🎉</td></tr>
+  {% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

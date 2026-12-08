@@ -1,0 +1,15 @@
+# NUNCA versionar dados de alunos
+dados/
+*.sqlite3
+*.xlsx
+*.xls
+*.csv
+*.pdf
+backups/
+entradas/
+.env
+staticfiles/
+__pycache__/
+*.pyc
+.venv/
+venv/

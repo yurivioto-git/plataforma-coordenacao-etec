@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% load humanize %}
+{% block titulo %}Painel{% endblock %}
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Painel de indicadores</h1>
+  {% if pode_importar %}<a class="btn btn-outline-primary btn-sm" href="{% url 'importar' %}">Importar exportação do NSA</a>{% endif %}
+</div>
+{% for c in cursos %}
+<section class="mb-5">
+  <h2 class="h5">{{ c.curso.nome }} {% if c.ano %}<span class="text-muted">· {{ c.ano }}</span>{% endif %}</h2>
+  {% if not c.ano %}
+    <p class="text-muted">Nenhuma turma ainda. Importe uma exportação do NSA para começar.</p>
+  {% else %}
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card kpi h-100"><div class="card-body">
+      <div class="rotulo">Meta 1 · Permanência</div>
+      <div class="valor">{% if c.permanencia is not None %}{{ c.permanencia }}%{% else %}–{% endif %}</div>
+      <div class="small text-muted">{{ c.ativos }} ativos de {{ c.matriculados }} matriculados · meta 92%</div>
+    </div></div></div>
+    <div class="col-6 col-lg-3"><div class="card kpi h-100"><div class="card-body">
+      <div class="rotulo">Frequência média</div>
+      <div class="valor">{% if c.media %}{{ c.media|floatformat:1 }}%{% else %}–{% endif %}</div>
+      <div class="small text-muted">{% if c.pct_acima is not None %}{{ c.pct_acima }}% dos alunos ≥ {{ minimo|floatformat:0 }}%{% endif %}</div>
+    </div></div></div>
+    <div class="col-6 col-lg-3"><div class="card kpi h-100"><div class="card-body">
+      <div class="rotulo">Abaixo de {{ minimo|floatformat:0 }}%</div>
+      <div class="valor {% if c.abaixo %}text-danger{% endif %}">{{ c.abaixo }}</div>
+      <div class="small text-muted">alunos ativos</div>
+    </div></div></div>
+    <div class="col-6 col-lg-3"><a class="text-decoration-none text-reset" href="{% url 'alertas' %}?curso={{ c.curso.pk }}"><div class="card kpi h-100 {% if c.atrasados %}border-danger{% endif %}"><div class="card-body">
+      <div class="rotulo">Alertas abertos</div>
+      <div class="valor">{{ c.alertas }}</div>
+      <div class="small {% if c.atrasados %}text-danger fw-semibold{% else %}text-muted{% endif %}">{{ c.atrasados }} sem contato há mais de 48 h</div>
+    </div></div></a></div>
+  </div>
+  <div class="card"><div class="table-responsive"><table class="table table-hover mb-0 tabela-compacta">
+    <thead><tr><th>Turma</th><th class="text-end">Alunos ativos</th><th class="text-end">Frequência média</th><th class="text-end">Abaixo do mínimo</th></tr></thead>
+    <tbody>
+    {% for t in c.turmas %}
+      <tr><td><a href="{% url 'turma' t.pk %}">{{ t.rotulo }}</a></td><td class="text-end">{{ t.n }}</td>
+      <td class="text-end">{% if t.media %}{{ t.media|floatformat:1 }}%{% else %}–{% endif %}</td>
+      <td class="text-end {% if t.abaixo %}freq-baixa{% endif %}">{{ t.abaixo }}</td></tr>
+    {% endfor %}
+    </tbody></table></div></div>
+  <p class="small text-muted mt-2 mb-0">Metas 2 (menções), 3 (cumprimento curricular/NSA) e 4 (mundo do trabalho) entram nas próximas fases.</p>
+  {% endif %}
+</section>
+{% empty %}
+<div class="alert alert-info">Você ainda não está vinculado a nenhum curso. Peça ao administrador para incluir seu usuário em Administração › Cursos.</div>
+{% endfor %}
+{% endblock %}

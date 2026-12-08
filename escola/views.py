@@ -1,0 +1,114 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.db.models import Avg, Count, Exists, OuterRef, Q
+from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
+
+from buscaativa.forms import ContatoForm
+from buscaativa.mensagens import link_email, link_whatsapp, texto_padrao
+from buscaativa.models import Contato
+from frequencia.models import Alerta, FaltaDiaria
+
+from .acesso import alunos_visiveis, cursos_gerenciaveis, cursos_visiveis, turmas_visiveis
+from .models import Aluno, registrar
+
+
+def alertas_abertos(user):
+    prazo = timezone.now() - timedelta(hours=settings.PRAZO_BUSCA_ATIVA_HORAS)
+    contato_depois = Contato.objects.filter(aluno=OuterRef("aluno"), data__gte=OuterRef("criado_em"))
+    return (
+        Alerta.objects.filter(resolvido_em__isnull=True, aluno__in=alunos_visiveis(user))
+        .select_related("aluno__turma__curso", "aluno__frequencia")
+        .annotate(tem_contato=Exists(contato_depois))
+        .annotate(atrasado=Q(criado_em__lt=prazo) & ~Q(tem_contato=True))
+    )
+
+
+def painel(request):
+    minimo = Decimal(str(settings.ALERTA_FREQUENCIA_MINIMA))
+    abertos = alertas_abertos(request.user)
+    cursos = []
+    for curso in cursos_visiveis(request.user):
+        ano = curso.turmas.order_by("-ano").values_list("ano", flat=True).first()
+        ativos = Aluno.objects.filter(turma__curso=curso, turma__ano=ano)
+        matriculados = ativos.count()
+        ativos = ativos.filter(situacao=Aluno.Situacao.ATIVO)
+        n_ativos = ativos.count()
+        com_freq = ativos.filter(frequencia__isnull=False)
+        media = com_freq.aggregate(m=Avg("frequencia__percentual"))["m"]
+        acima = com_freq.filter(frequencia__percentual__gte=minimo).count()
+        turmas = (
+            curso.turmas.filter(ano=ano)
+            .annotate(
+                n=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
+                media=Avg("alunos__frequencia__percentual", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
+                abaixo=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO,
+                                                alunos__frequencia__percentual__lt=minimo)),
+            )
+        )
+        cursos.append({
+            "curso": curso,
+            "ano": ano,
+            "matriculados": matriculados,
+            "ativos": n_ativos,
+            "permanencia": round(100 * n_ativos / matriculados, 1) if matriculados else None,
+            "media": media,
+            "pct_acima": round(100 * acima / com_freq.count(), 1) if com_freq.count() else None,
+            "abaixo": com_freq.count() - acima,
+            "alertas": abertos.filter(aluno__turma__curso=curso).count(),
+            "atrasados": abertos.filter(aluno__turma__curso=curso, atrasado=True).count(),
+            "turmas": turmas,
+        })
+    return render(request, "escola/painel.html", {
+        "cursos": cursos, "minimo": minimo, "pode_importar": cursos_gerenciaveis(request.user).exists(),
+    })
+
+
+def turma(request, pk):
+    t = get_object_or_404(turmas_visiveis(request.user).select_related("curso"), pk=pk)
+    alunos = (
+        t.alunos.select_related("frequencia")
+        .annotate(alertas_abertos=Count("alertas", filter=Q(alertas__resolvido_em__isnull=True)))
+        .order_by("situacao", "frequencia__percentual", "nome")
+    )
+    faixas = {"< 75%": 0, "75–80%": 0, "80–90%": 0, "≥ 90%": 0}
+    for a in alunos:
+        f = getattr(a, "frequencia", None)
+        if a.situacao != Aluno.Situacao.ATIVO or f is None:
+            continue
+        p = f.percentual
+        chave = "< 75%" if p < 75 else "75–80%" if p < 80 else "80–90%" if p < 90 else "≥ 90%"
+        faixas[chave] += 1
+    registrar(request.user, "consulta turma", detalhe=str(t))
+    return render(request, "escola/turma.html", {
+        "turma": t, "alunos": alunos, "faixas": faixas, "minimo": settings.ALERTA_FREQUENCIA_MINIMA,
+        "ultima": t.importacoes.first(),
+    })
+
+
+def aluno(request, pk):
+    a = get_object_or_404(alunos_visiveis(request.user).select_related("turma__curso"), pk=pk)
+    alerta = a.alertas.filter(resolvido_em__isnull=True).order_by("criado_em").first()
+    texto = texto_padrao(a, alerta)
+    ultimos = FaltaDiaria.objects.filter(aluno=a).order_by("-data").values_list("data", flat=True).distinct()[:20]
+    dias = []
+    for d in sorted(set(ultimos), reverse=True)[:15]:
+        regs = list(FaltaDiaria.objects.filter(aluno=a, data=d).order_by("componente"))
+        dias.append({"data": d, "faltas": sum(r.faltas for r in regs), "aulas_com_registro": len(regs),
+                     "ausente": all(r.faltas > 0 for r in regs), "componentes": [r for r in regs if r.faltas]})
+    registrar(request.user, "consulta aluno", aluno=a)
+    return render(request, "escola/aluno.html", {
+        "aluno": a,
+        "freq": getattr(a, "frequencia", None),
+        "componentes": a.frequencia_componentes.all(),
+        "alertas": a.alertas.all()[:10],
+        "contatos": a.contatos.select_related("registrado_por")[:20],
+        "dias": dias,
+        "form": ContatoForm(),
+        "texto": texto,
+        "whatsapp": link_whatsapp(a.telefone_responsavel, texto),
+        "email": link_email(a.email_responsavel, texto),
+        "minimo": settings.ALERTA_FREQUENCIA_MINIMA,
+    })

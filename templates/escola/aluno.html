@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block titulo %}{{ aluno.nome }}{% endblock %}
+{% block conteudo %}
+<nav class="small mb-2"><a href="{% url 'painel' %}">Painel</a> › <a href="{% url 'turma' aluno.turma.pk %}">{{ aluno.turma.rotulo }}</a></nav>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+  <div>
+    <h1 class="h3 mb-0">{{ aluno.nome }}</h1>
+    <p class="text-muted">RM {{ aluno.rm }} · {{ aluno.turma.curso.nome }} · {{ aluno.get_situacao_display }}{% if aluno.data_matricula %} · matrícula {{ aluno.data_matricula|date:"d/m/Y" }}{% endif %}</p>
+  </div>
+  {% if user.is_staff %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'admin:escola_aluno_change' aluno.pk %}">Editar contatos / situação</a>{% endif %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="row g-3 mb-3">
+      <div class="col-4"><div class="card kpi"><div class="card-body"><div class="rotulo">Frequência</div><div class="valor {% if freq.percentual < minimo %}text-danger{% endif %}">{% if freq %}{{ freq.percentual }}%{% else %}–{% endif %}</div></div></div></div>
+      <div class="col-4"><div class="card kpi"><div class="card-body"><div class="rotulo">Faltas / aulas</div><div class="valor">{% if freq %}{{ freq.faltas }}<small class="text-muted fs-6">/{{ freq.aulas }}</small>{% else %}–{% endif %}</div></div></div></div>
+      <div class="col-4"><div class="card kpi"><div class="card-body"><div class="rotulo">Dias seguidos ausente</div><div class="valor">{{ freq.faltas_consecutivas|default_if_none:"–" }}</div></div></div></div>
+    </div>
+    {% if dias %}
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Últimos dias letivos</h2>
+      <table class="table table-sm mb-0"><tbody>
+      {% for d in dias %}<tr class="{% if d.ausente %}table-danger{% endif %}"><td>{{ d.data|date:"D d/m" }}</td>
+        <td>{% if d.ausente %}Ausente o dia todo{% elif d.faltas %}{{ d.faltas }} falta(s): {% for c in d.componentes %}{{ c.componente|title }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Presente{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+    </div></div>
+    {% endif %}
+    {% if componentes %}
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Frequência por componente</h2>
+      <table class="table table-sm mb-0 tabela-compacta"><thead><tr><th>Componente</th><th class="text-end">Faltas</th><th class="text-end">Aulas</th><th class="text-end">%</th></tr></thead><tbody>
+      {% for c in componentes %}<tr><td>{{ c.componente|title }}</td><td class="text-end">{{ c.faltas }}</td><td class="text-end">{{ c.aulas }}</td><td class="text-end {% if c.percentual < 75 %}freq-baixa{% endif %}">{{ c.percentual }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div></div>
+    {% endif %}
+  </div>
+  <div class="col-lg-5">
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Busca Ativa</h2>
+      {% for al in alertas %}{% if al.aberto %}<div class="alert alert-danger py-2 small mb-2"><strong>{{ al.get_tipo_display }}</strong>: {{ al.detalhe }} (desde {{ al.criado_em|date:"d/m H:i" }})</div>{% endif %}{% endfor %}
+      <p class="small text-muted mb-1">Mensagem sugerida (revise antes de enviar):</p>
+      <textarea class="form-control form-control-sm mb-2" rows="4" readonly>{{ texto }}</textarea>
+      <div class="d-flex gap-2 mb-3">
+        {% if whatsapp %}<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="{{ whatsapp }}">Abrir no WhatsApp</a>{% endif %}
+        {% if email %}<a class="btn btn-outline-primary btn-sm" href="{{ email }}">Abrir e-mail</a>{% endif %}
+        {% if not whatsapp and not email %}<span class="small text-muted">Cadastre o telefone ou e-mail do responsável para gerar os links.</span>{% endif %}
+      </div>
+      <form method="post" action="{% url 'registrar_contato' aluno.pk %}">{% csrf_token %}
+        <div class="row g-2">
+          <div class="col-6"><label class="form-label small">{{ form.data.label }}</label>{{ form.data }}</div>
+          <div class="col-6"><label class="form-label small">{{ form.canal.label }}</label>{{ form.canal }}</div>
+          <div class="col-12"><label class="form-label small">{{ form.com_quem.label }}</label>{{ form.com_quem }}</div>
+          <div class="col-12"><label class="form-label small">{{ form.resultado.label }}</label>{{ form.resultado }}</div>
+          <div class="col-12"><label class="form-label small">{{ form.anotacoes.label }}</label>{{ form.anotacoes }}</div>
+          <div class="col-12 form-check ms-1">{{ form.resolver_alerta }} <label class="form-check-label small" for="id_resolver_alerta">{{ form.resolver_alerta.label }}</label></div>
+        </div>
+        <button class="btn btn-primary btn-sm mt-2">Registrar contato</button>
+      </form>
+    </div></div>
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Histórico de contatos</h2>
+      {% for c in contatos %}<div class="border-bottom py-2 small"><strong>{{ c.data|date:"d/m/Y H:i" }}</strong> · {{ c.get_canal_display }} · {{ c.get_resultado_display }}{% if c.com_quem %} · com {{ c.com_quem }}{% endif %}<br>{{ c.anotacoes }}<div class="text-muted">por {{ c.registrado_por }}</div></div>
+      {% empty %}<p class="small text-muted mb-0">Nenhum contato registrado.</p>{% endfor %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}

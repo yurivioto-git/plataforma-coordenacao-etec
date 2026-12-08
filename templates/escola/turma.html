@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block titulo %}{{ turma.rotulo }}{% endblock %}
+{% block conteudo %}
+<nav class="small mb-2"><a href="{% url 'painel' %}">Painel</a> › {{ turma.curso.nome }}</nav>
+<h1 class="h3">{{ turma.rotulo }} <span class="text-muted h5">{{ turma.ano }}</span></h1>
+{% if ultima %}<p class="small text-muted">Última importação: {{ ultima.get_tipo_display }}, {{ ultima.importado_em|date:"d/m/Y H:i" }}{% if ultima.periodo_fim %} (dados até {{ ultima.periodo_fim|date:"d/m/Y" }}){% endif %}.</p>{% endif %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card"><div class="table-responsive"><table class="table table-hover mb-0 tabela-compacta">
+      <thead><tr><th>Aluno</th><th>RM</th><th class="text-end">Frequência</th><th class="text-end">Faltas</th><th class="text-end">Dias seguidos ausente</th><th></th></tr></thead>
+      <tbody>
+      {% for a in alunos %}
+        <tr class="{% if a.situacao != 'ativo' %}text-muted{% endif %}">
+          <td><a href="{% url 'aluno' a.pk %}">{{ a.nome }}</a>{% if a.situacao != 'ativo' %} <span class="badge text-bg-secondary">{{ a.get_situacao_display }}</span>{% endif %}</td>
+          <td>{{ a.rm }}</td>
+          <td class="text-end {% if a.frequencia.percentual < minimo %}freq-baixa{% endif %}">{{ a.frequencia.percentual|default:"–" }}{% if a.frequencia %}%{% endif %}</td>
+          <td class="text-end">{{ a.frequencia.faltas|default:"–" }}</td>
+          <td class="text-end">{{ a.frequencia.faltas_consecutivas|default_if_none:"–" }}</td>
+          <td>{% if a.alertas_abertos %}<span class="badge text-bg-danger">alerta</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody></table></div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card"><div class="card-body">
+      <h2 class="h6">Distribuição da frequência (ativos)</h2>
+      <canvas id="faixas" height="220"></canvas>
+    </div></div>
+  </div>
+</div>
+{{ faixas|json_script:"dados-faixas" }}
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+const f = JSON.parse(document.getElementById('dados-faixas').textContent);
+new Chart(document.getElementById('faixas'), {type: 'bar',
+  data: {labels: Object.keys(f), datasets: [{data: Object.values(f), backgroundColor: ['#b02a37','#e0a800','#6c9bd2','#2e7d4f']}]},
+  options: {plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, ticks: {precision: 0}}}}});
+</script>
+{% endblock %}

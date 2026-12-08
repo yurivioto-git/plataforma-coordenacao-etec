@@ -1,0 +1,82 @@
+# Plataforma da Coordenação de Curso (Etec)
+
+Ambiente web para a coordenação de cursos técnicos acompanhar as metas do Projeto de
+Coordenação, começando pela **frequência e Busca Ativa** (Meta 1 – Permanência).
+Feito para rodar **no servidor da própria Etec** (dados de alunos menores não saem da escola)
+e já preparado para **vários cursos**: cada coordenador só vê o próprio curso.
+
+## O que o MVP faz
+
+- **Importa as exportações do NSA** (`.xlsx`), reconhecendo curso e turma pelo cabeçalho:
+  - *Relação de Faltas* (totais por aluno: aulas, faltas, % e data de matrícula);
+  - *Relação diária de Faltas* (`rptFaltasDiariasTurma`: faltas por dia e componente).
+  Pela tela (vários arquivos de uma vez) ou pela pasta de entradas (`importar_nsa`).
+  O mesmo arquivo importado duas vezes não duplica nada.
+- **Alertas automáticos**: frequência abaixo de 80% e 3+ dias letivos seguidos sem comparecer
+  (dias em que faltou a todas as aulas que teve). Os alertas se encerram sozinhos quando a
+  situação melhora na exportação seguinte.
+- **Busca Ativa**: mensagem sugerida com link para WhatsApp/e-mail (o envio é sempre feito por
+  uma pessoa), registro do contato e prazo de 48 h destacado em vermelho.
+- **Painel** por curso: permanência (meta 92%), frequência média, alunos abaixo do mínimo,
+  alertas abertos/atrasados e tabela por turma; página da turma com gráfico de distribuição;
+  página do aluno com últimos dias letivos, frequência por componente e histórico de contatos.
+- **Perfis**: coordenador (importa e gerencia o curso), leitor (direção/OE: vê e registra
+  Busca Ativa), administrador (todos os cursos). Login obrigatório em todas as páginas,
+  sessão expira, **registro de auditoria** de quem consultou cada aluno.
+- Instalável no celular como app (PWA básico, sem guardar dados no aparelho).
+
+## Instalação no servidor Windows
+
+Pré-requisito: Python 3.12 ou mais novo (marcar “Add to PATH” no instalador).
+
+1. Copie esta pasta para o servidor (ex.: `D:\plataforma-coordenacao`).
+2. Rode `instalar.bat`. Ele cria o ambiente, o banco e pede o usuário administrador.
+3. Edite o `.env`: cole a `SECRET_KEY` gerada e ponha em `ALLOWED_HOSTS` e
+   `CSRF_TRUSTED_ORIGINS` o nome/IP do servidor na rede da escola.
+4. Rode `iniciar.bat` e acesse `http://<servidor>:8000` de qualquer computador da rede.
+   (Libere a porta 8000 no Firewall do Windows só para a rede interna.)
+5. Para iniciar junto com o Windows: Agendador de Tarefas › Criar tarefa › “Ao iniciar o sistema”
+   › Ação: `iniciar.bat`.
+
+### Rotina automática (substitui o Power Automate)
+
+Agende `rotina_diaria.bat` (ex.: seg e qui, 7h). Ele importa tudo que estiver na pasta
+`01_Entradas` e faz backup do banco mantendo 30 cópias. Ajuste as pastas dentro do arquivo.
+
+### Primeiro uso
+
+1. Entre em **Administração › Cursos** e cadastre o curso com o texto da habilitação exatamente
+   como aparece no NSA (ex.: `DESENVOLVIMENTO DE SISTEMAS - MTEC - AMS - ANP`) e escolha os
+   coordenadores. (O administrador também pode só importar: o curso é criado sozinho.)
+2. **Importar NSA** › selecione as exportações das turmas.
+3. Em **Administração › Alunos**, preencha telefone/e-mail do responsável e a situação
+   (transferido, evadido...) para a permanência e os links de contato ficarem corretos.
+
+## Para desenvolvedores
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+DEBUG=1 python manage.py migrate
+DEBUG=1 python manage.py createsuperuser
+DEBUG=1 python manage.py runserver
+python manage.py test        # testes usam só dados fictícios
+```
+
+Estrutura: `escola` (cursos, turmas, alunos, acesso por curso, auditoria), `frequencia`
+(leitura do NSA em `frequencia/nsa.py`, importação, alertas), `buscaativa` (contatos e mensagens).
+
+## LGPD – regras do projeto
+
+- Nenhum dado real de aluno no repositório (o `.gitignore` bloqueia banco, planilhas e PDFs).
+  Testes usam planilhas fictícias geradas em `frequencia/tests/fabrica.py`.
+- Os arquivos enviados são lidos e descartados; só os dados necessários vão para o banco.
+- Acesso externo à rede da escola só com HTTPS e túnel privado (ex.: Tailscale ou
+  Cloudflare Tunnel com Access), nunca abrindo porta no roteador.
+- Hospedagem em nuvem só com autorização formal da direção/CPS.
+
+## Próximas fases
+
+2. Menções e BNCC (Resultados do NSA) · Pendências NSA dos docentes (diários, PTD, Anexo IV)
+3. Mentoria/ACP EtecCoWorking · Cronograma e lembretes (.ics) · Evidências e geração do relatório
+4. Acesso de docentes e OE, 2FA, TCC e visitas técnicas, app instalável completo

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titulo %}Importar NSA{% endblock %}
+{% block conteudo %}
+<h1 class="h3">Importar exportações do NSA</h1>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card"><div class="card-body">
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <label class="form-label" for="id_arquivos">{{ form.arquivos.label }}</label>
+      <input type="file" name="arquivos" id="id_arquivos" class="form-control" accept=".xlsx" multiple required>
+      <div class="form-text">{{ form.arquivos.help_text }}</div>
+      <button class="btn btn-primary mt-3">Importar</button>
+    </form>
+    <hr>
+    <p class="small text-muted mb-0">Os arquivos são lidos e descartados; só os dados vão para o banco. Importar o mesmo arquivo de novo não duplica nada. A turma e o curso são reconhecidos pelo cabeçalho da planilha.</p>
+  </div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-body">
+    <h2 class="h6">Últimas importações</h2>
+    <table class="table table-sm small mb-0"><tbody>
+    {% for i in recentes %}<tr><td>{{ i.importado_em|date:"d/m H:i" }}</td><td>{{ i.get_tipo_display }}</td><td>{{ i.turma.curso.nome }} · {{ i.turma.rotulo }}</td><td class="text-end">{{ i.alunos }} alunos</td></tr>
+    {% empty %}<tr><td class="text-muted">Nenhuma ainda.</td></tr>{% endfor %}
+    </tbody></table>
+  </div></div></div>
+</div>
+{% endblock %}
