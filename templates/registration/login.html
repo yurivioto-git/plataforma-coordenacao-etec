@@ -4,6 +4,7 @@
 <div class="row justify-content-center"><div class="col-md-5 col-lg-4">
   <div class="card shadow-sm"><div class="card-body p-4">
     <h1 class="h4 mb-3">Entrar</h1>
+    {% if primeiro_acesso %}<div class="alert alert-info small">Nenhum usuário cadastrado ainda. <a href="{% url 'primeiro_acesso' %}">Criar o administrador</a>.</div>{% endif %}
     {% if form.errors %}<div class="alert alert-danger">Usuário ou senha incorretos.</div>{% endif %}
     <form method="post">{% csrf_token %}
       <div class="mb-3"><label class="form-label" for="id_username">Usuário</label><input class="form-control" name="username" id="id_username" autofocus required></div>

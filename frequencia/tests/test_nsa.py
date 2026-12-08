@@ -131,3 +131,18 @@ class ImportacaoTest(TestCase):
         r = self.client.get(reverse("painel"))
         self.assertEqual(r.status_code, 302)
         self.assertIn(reverse("login"), r["Location"])
+
+
+class PrimeiroAcessoTest(TestCase):
+    def test_cria_admin_com_codigo(self):
+        from escola.primeiro_acesso import codigo_atual
+        self.assertContains(self.client.get(reverse("login")), "Criar o administrador")
+        self.client.get(reverse("primeiro_acesso"))
+        dados = {"nome": "Coordenador Teste", "usuario": "coord", "email": "", "senha1": "Senha-Forte-2027", "senha2": "Senha-Forte-2027"}
+        r = self.client.post(reverse("primeiro_acesso"), dict(dados, codigo="ERRADO"))
+        self.assertContains(r, "Código incorreto")
+        r = self.client.post(reverse("primeiro_acesso"), dict(dados, codigo=codigo_atual(criar=False)))
+        self.assertRedirects(r, reverse("painel"))
+        self.assertTrue(User.objects.get(username="coord").is_superuser)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("primeiro_acesso")).status_code, 404)

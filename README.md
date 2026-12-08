@@ -61,8 +61,9 @@ Agende `rotina_diaria.bat` (ex.: seg e qui, 7h). Ele importa tudo que estiver na
 3. **Environment variables**: `ALLOWED_HOSTS` (domínio do app + `127.0.0.1` para o healthcheck),
    `CSRF_TRUSTED_ORIGINS=http(s)://<domínio>` e `HTTPS=1` se o domínio tiver HTTPS.
    A `SECRET_KEY` é gerada sozinha e guardada no volume (ou defina a sua).
-4. Depois do primeiro deploy, abra **Terminal** no Coolify e rode
-   `python manage.py createsuperuser` para criar o administrador.
+4. Depois do primeiro deploy, abra **Logs** da aplicação no Coolify, copie o
+   **CÓDIGO DE PRIMEIRO ACESSO** e acesse `/primeiro-acesso/` para criar o administrador
+   (a tela só funciona enquanto não houver nenhum usuário).
 5. Defina o domínio (interno da Etec, de preferência) e clique em **Deploy**.
 6. Backup: agende no Coolify um *Scheduled Task* com
    `python manage.py backup /app/dados/backups --manter 30` e copie a pasta para fora do servidor.

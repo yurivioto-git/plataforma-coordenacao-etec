@@ -11,4 +11,8 @@ if not User.objects.filter(username=u).exists():
     User.objects.create_superuser(u, os.environ.get('ADMIN_EMAIL',''), os.environ['ADMIN_SENHA']); print('Administrador criado:', u)
 "
 fi
+python manage.py shell -c "
+from escola.primeiro_acesso import precisa_configurar, codigo_atual
+if precisa_configurar(): print('='*60); print('CÓDIGO DE PRIMEIRO ACESSO:', codigo_atual()); print('Abra /primeiro-acesso/ no navegador para criar o administrador.'); print('='*60)
+"
 exec python servidor.py
