@@ -52,6 +52,19 @@ Agende `rotina_diaria.bat` (ex.: seg e qui, 7h). Ele importa tudo que estiver na
 3. Em **Administração › Alunos**, preencha telefone/e-mail do responsável e a situação
    (transferido, evadido...) para a permanência e os links de contato ficarem corretos.
 
+## Deploy no Coolify (servidor da Etec)
+
+1. No Coolify: **+ New › Private Repository (GitHub App)** e escolha este repositório,
+   branch `main`. Build Pack: **Dockerfile**. Porta exposta: **8000**.
+2. **Storages**: crie um volume persistente montado em `/app/dados` (é onde fica o banco;
+   sem isso os dados somem a cada deploy).
+3. **Environment variables**: `SECRET_KEY` (longa e aleatória), `ALLOWED_HOSTS` (domínio do app),
+   `CSRF_TRUSTED_ORIGINS=https://<domínio>`, `HTTPS=1`, `ADMIN_USUARIO`, `ADMIN_SENHA`
+   (cria o administrador na primeira subida; depois pode remover a senha).
+4. Defina o domínio (interno da Etec, de preferência) e clique em **Deploy**.
+5. Backup: agende no Coolify um *Scheduled Task* com
+   `python manage.py backup /app/dados/backups --manter 30` e copie a pasta para fora do servidor.
+
 ## Para desenvolvedores
 
 ```bash

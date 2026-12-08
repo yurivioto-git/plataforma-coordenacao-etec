@@ -1,0 +1,9 @@
+.git
+.venv
+venv
+dados
+*.sqlite3
+*.xlsx
+.env
+__pycache__
+staticfiles

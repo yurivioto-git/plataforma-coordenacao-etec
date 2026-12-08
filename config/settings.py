@@ -118,6 +118,10 @@ SESSION_COOKIE_HTTPONLY = True
 SECURE = os.environ.get("HTTPS", "0") == "1"
 SESSION_COOKIE_SECURE = SECURE
 CSRF_COOKIE_SECURE = SECURE
+if SECURE:
+    # Atrás do proxy do Coolify (Traefik/Caddy), que termina o HTTPS.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = 3600
 
 # Regras de alerta (ajustáveis por variável de ambiente).
 ALERTA_FREQUENCIA_MINIMA = float(os.environ.get("ALERTA_FREQUENCIA_MINIMA", "80"))
