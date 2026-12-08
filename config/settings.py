@@ -19,7 +19,24 @@ def _carregar_env(caminho):
 
 _carregar_env(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "dev-inseguro-troque-no-.env")
+def _chave_secreta():
+    """Usa SECRET_KEY do ambiente; senão gera uma e guarda junto do banco (pasta dados/)."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    arquivo = Path(os.environ.get("DB_PATH", BASE_DIR / "dados" / "x")).parent / "secret_key.txt"
+    try:
+        if arquivo.exists():
+            return arquivo.read_text().strip()
+        import secrets
+        arquivo.parent.mkdir(parents=True, exist_ok=True)
+        chave = secrets.token_urlsafe(50)
+        arquivo.write_text(chave)
+        return chave
+    except OSError:
+        return "dev-inseguro-defina-SECRET_KEY"
+
+
+SECRET_KEY = _chave_secreta()
 DEBUG = os.environ.get("DEBUG", "0") == "1"
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]

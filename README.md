@@ -58,11 +58,13 @@ Agende `rotina_diaria.bat` (ex.: seg e qui, 7h). Ele importa tudo que estiver na
    branch `main`. Build Pack: **Dockerfile**. Porta exposta: **8000**.
 2. **Storages**: crie um volume persistente montado em `/app/dados` (é onde fica o banco;
    sem isso os dados somem a cada deploy).
-3. **Environment variables**: `SECRET_KEY` (longa e aleatória), `ALLOWED_HOSTS` (domínio do app),
-   `CSRF_TRUSTED_ORIGINS=https://<domínio>`, `HTTPS=1`, `ADMIN_USUARIO`, `ADMIN_SENHA`
-   (cria o administrador na primeira subida; depois pode remover a senha).
-4. Defina o domínio (interno da Etec, de preferência) e clique em **Deploy**.
-5. Backup: agende no Coolify um *Scheduled Task* com
+3. **Environment variables**: `ALLOWED_HOSTS` (domínio do app + `127.0.0.1` para o healthcheck),
+   `CSRF_TRUSTED_ORIGINS=http(s)://<domínio>` e `HTTPS=1` se o domínio tiver HTTPS.
+   A `SECRET_KEY` é gerada sozinha e guardada no volume (ou defina a sua).
+4. Depois do primeiro deploy, abra **Terminal** no Coolify e rode
+   `python manage.py createsuperuser` para criar o administrador.
+5. Defina o domínio (interno da Etec, de preferência) e clique em **Deploy**.
+6. Backup: agende no Coolify um *Scheduled Task* com
    `python manage.py backup /app/dados/backups --manter 30` e copie a pasta para fora do servidor.
 
 ## Para desenvolvedores
