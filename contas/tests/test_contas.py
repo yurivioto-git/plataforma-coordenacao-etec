@@ -268,7 +268,6 @@ class SepararTest(TestCase):
         self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
         self.mateus = User.objects.create_user("mateus", "m@cps.sp.gov.br", SENHA)
         self.yuri = Curso.objects.create(nome="DS", habilitacao_nsa="DS - MTEC - AMS", apelidos_nsa="DS - MTEC")
-        self.yuri.coordenadores.add(self.mateus)
         self.dele = Curso.objects.create(nome="DS2", habilitacao_nsa="DS - MTEC - ANP")
         from escola.models import Aluno, Turma
         self.t = Turma.objects.create(curso=self.yuri, ano=2025, ano_letivo=2026, serie="2 SERIE", nome="TURMA A")
@@ -294,9 +293,31 @@ class SepararTest(TestCase):
         self.assertEqual(self.imp.turma, nova)
 
     def test_tirar_coordenador_e_mover_grafia(self):
+        self.yuri.coordenadores.add(self.mateus)
         self.c.post(reverse("tirar_coordenador", args=[self.yuri.pk, self.mateus.pk]))
         self.assertFalse(self.yuri.coordenadores.exists())
         self.c.post(reverse("mover_grafia", args=[self.yuri.pk]), {"grafia": "DS - MTEC", "destino": self.dele.pk})
         self.yuri.refresh_from_db(); self.dele.refresh_from_db()
         self.assertEqual(self.yuri.apelidos_nsa, "")
         self.assertIn("DS - MTEC", self.dele.grafias())
+
+
+    # --- dono do curso / importação fora do lugar ---
+    def test_dono_do_curso_nao_e_candidato_e_importacao_fora_do_lugar_volta(self):
+        from escola.models import Turma
+        from frequencia.models import Importacao
+        dono = User.objects.create_user("dono", "d@cps.sp.gov.br", SENHA)
+        self.yuri.coordenadores.add(dono)
+        meu = Importacao.objects.create(turma=self.t, tipo="diaria", arquivo_nome="meu.xlsx", arquivo_hash="h2",
+                                        importado_por=dono, alunos=2)
+        r = self.c.get(reverse("separar_dados"))
+        self.assertNotContains(r, "Importações de <strong>dono</strong>")
+        self.assertEqual(self.c.post(reverse("mover_alunos", args=[self.t.pk, dono.pk]), {"destino": self.dele.pk}).status_code, 403)
+        # após o Mateus ser movido, a importação do dono ficou na turma do Mateus por engano
+        self.dele.coordenadores.add(self.mateus)
+        nova = Turma.objects.create(curso=self.dele, ano=2025, ano_letivo=2026, serie="2 SERIE", nome="TURMA A")
+        meu.turma = nova; meu.save()
+        self.assertContains(self.c.get(reverse("separar_dados")), "meu.xlsx")
+        self.c.post(reverse("devolver_importacao", args=[meu.pk]))
+        meu.refresh_from_db()
+        self.assertEqual(meu.turma, self.t)

@@ -1,5 +1,15 @@
 {% extends "base.html" %}
-{% block titulo %}Separar dados entre coordenadores{% endblock %}
+{% block titulo %}Separar dados entre coordenadores
+{% if fora %}
+<h2 class="h5 mt-4">3. Importações fora do lugar</h2>
+<p class="small text-muted">Importações feitas por um coordenador que hoje estão numa turma de outro curso, embora ele tenha a turma equivalente no próprio curso (só o registro da importação: arquivo, data e autor).</p>
+{% for f in fora %}
+<div class="card mb-2 border-danger"><div class="card-body py-2 d-flex flex-wrap gap-2 justify-content-between align-items-center">
+  <div class="small"><strong>{{ f.imp.arquivo_nome }}</strong> · feita por {{ f.imp.importado_por.username }} · está em {{ f.imp.turma }} ({{ f.imp.turma.curso.habilitacao_nsa }}) · deveria estar em {{ f.turma_certa.curso.habilitacao_nsa }}</div>
+  <form method="post" action="{% url 'devolver_importacao' f.imp.pk %}">{% csrf_token %}<button class="btn btn-sm btn-danger" onclick="return confirm('Devolver esta importação ao curso do autor?')">Devolver</button></form>
+</div></div>
+{% endfor %}{% endif %}
+{% endblock %}
 {% block conteudo %}
 <nav class="small mb-2"><a href="{% url 'gestao_usuarios' %}">Usuários</a> › separar dados</nav>
 <h1 class="h3">Separar dados entre coordenadores</h1>

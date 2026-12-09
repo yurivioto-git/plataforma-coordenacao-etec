@@ -28,12 +28,49 @@ def _candidatos(turma):
     for imp in Importacao.objects.filter(turma=turma, importado_por__isnull=False).select_related("importado_por"):
         por_usuario.setdefault(imp.importado_por, []).append(imp)
     for u, imps in por_usuario.items():
-        if u.is_superuser:
-            continue
+        if u.is_superuser or turma.curso.coordenadores.filter(pk=u.pk).exists():
+            continue  # o dono do curso não é “outro coordenador”
         sem = turma.alunos.filter(data_matricula__isnull=True).count()
         saida.append({"usuario": u, "importacoes": imps, "sem_matricula": sem,
                       "esperados": max(i.alunos for i in imps), "total": turma.alunos.count()})
     return saida
+
+
+def _turma_certa(imp):
+    """Turma equivalente (mesmo ano/série/nome) num curso que o importador coordena."""
+    u = imp.importado_por
+    return Turma.objects.filter(curso__coordenadores=u, ano=imp.turma.ano, serie=imp.turma.serie,
+                                nome=imp.turma.nome).first()
+
+
+def _fora_do_lugar():
+    """Importações feitas por quem NÃO coordena o curso da turma em que elas estão, mas que tem turma equivalente
+    num curso que coordena (ex.: movida por engano junto com os alunos de outro coordenador)."""
+    achadas = []
+    for imp in Importacao.objects.filter(importado_por__isnull=False, importado_por__is_superuser=False
+                                         ).select_related("turma__curso", "importado_por"):
+        if imp.turma.curso.coordenadores.filter(pk=imp.importado_por_id).exists():
+            continue
+        certa = _turma_certa(imp)
+        if certa:
+            achadas.append({"imp": imp, "turma_certa": certa})
+    return achadas
+
+
+@require_POST
+def devolver_importacao(request, imp_id):
+    _admin(request)
+    imp = get_object_or_404(Importacao, pk=imp_id)
+    certa = _turma_certa(imp) if imp.importado_por_id else None
+    if certa is None or imp.turma.curso.coordenadores.filter(pk=imp.importado_por_id).exists():
+        raise PermissionDenied
+    antes = imp.turma
+    imp.turma = certa
+    imp.save(update_fields=["turma"])
+    registrar(request.user, "importação devolvida",
+              detalhe=f"{imp.arquivo_nome}: {antes} ({antes.curso.habilitacao_nsa}) → {certa} ({certa.curso.habilitacao_nsa})")
+    messages.success(request, f"Importação “{imp.arquivo_nome}” devolvida ao curso de {imp.importado_por.username}.")
+    return redirect("separar_dados")
 
 
 def separar(request):
@@ -46,7 +83,7 @@ def separar(request):
             cand = _candidatos(t)
             if cand:
                 turmas.append({"turma": t, "curso": c, "cand": cand})
-    return render(request, "contas/separar.html", {"cursos": cursos, "turmas": turmas})
+    return render(request, "contas/separar.html", {"cursos": cursos, "turmas": turmas, "fora": _fora_do_lugar()})
 
 
 @require_POST
@@ -93,7 +130,7 @@ def mover_alunos(request, turma_id, user_id):
         messages.error(request, "Escolha um curso de destino diferente do atual.")
         return redirect("separar_dados")
     imps = Importacao.objects.filter(turma=turma, importado_por=user)
-    if not imps.exists() or user.is_superuser:
+    if not imps.exists() or user.is_superuser or turma.curso.coordenadores.filter(pk=user.pk).exists():
         raise PermissionDenied
     with transaction.atomic():
         nova, _ = Turma.objects.get_or_create(

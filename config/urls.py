@@ -51,5 +51,6 @@ urlpatterns = [
     path("gestao/separar/curso/<int:curso_id>/tirar/<int:user_id>/", contas_separar.tirar_coordenador, name="tirar_coordenador"),
     path("gestao/separar/curso/<int:curso_id>/grafia/", contas_separar.mover_grafia, name="mover_grafia"),
     path("gestao/separar/turma/<int:turma_id>/<int:user_id>/", contas_separar.mover_alunos, name="mover_alunos"),
+    path("gestao/separar/importacao/<int:imp_id>/devolver/", contas_separar.devolver_importacao, name="devolver_importacao"),
     path("admin/", admin.site.urls),
 ]
