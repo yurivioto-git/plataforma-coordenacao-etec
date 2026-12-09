@@ -39,8 +39,10 @@
       <h2 class="h6">Busca Ativa</h2>
       {% for al in alertas %}{% if al.aberto %}<div class="alert alert-danger py-2 small mb-2"><strong>{{ al.get_tipo_display }}</strong>: {{ al.detalhe }} (desde {{ al.criado_em|date:"d/m H:i" }})</div>{% endif %}{% endfor %}
       <p class="small text-muted mb-1">Mensagem sugerida (revise antes de enviar):</p>
-      <textarea class="form-control form-control-sm mb-2" rows="4" readonly>{{ texto }}</textarea>
-      <div class="d-flex gap-2 mb-3">
+      <textarea id="mensagem" class="form-control form-control-sm mb-2" rows="5">{{ texto }}</textarea>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <button type="button" class="btn btn-primary btn-sm" id="copiar-mensagem">Copiar mensagem</button>
+        <span id="copiado" class="small text-success fw-semibold" style="display:none">✓ Copiada! Cole no WhatsApp.</span>
         {% if whatsapp %}<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="{{ whatsapp }}">Abrir no WhatsApp</a>{% endif %}
         {% if email %}<a class="btn btn-outline-primary btn-sm" href="{{ email }}">Abrir e-mail</a>{% endif %}
         {% if not whatsapp and not email %}<span class="small text-muted">Cadastre o telefone ou e-mail do responsável para gerar os links.</span>{% endif %}
@@ -64,4 +66,22 @@
     </div></div>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Copia a mensagem (funciona também em http da rede interna, onde a API de clipboard não existe).
+document.getElementById('copiar-mensagem').addEventListener('click', async () => {
+  const campo = document.getElementById('mensagem');
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(campo.value); ok = true; }
+  } catch (e) {}
+  if (!ok) { campo.focus(); campo.select(); ok = document.execCommand('copy'); campo.setSelectionRange(0, 0); campo.blur(); }
+  const aviso = document.getElementById('copiado');
+  aviso.textContent = ok ? '✓ Copiada! Cole no WhatsApp.' : 'Não consegui copiar: selecione o texto e use Ctrl+C.';
+  aviso.className = 'small fw-semibold ' + (ok ? 'text-success' : 'text-danger');
+  aviso.style.display = 'inline';
+  setTimeout(() => { aviso.style.display = 'none'; }, 3000);
+});
+</script>
 {% endblock %}

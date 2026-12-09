@@ -111,6 +111,7 @@ class ImportacaoTest(TestCase):
         aluno.save()
         r = self.client.get(reverse("aluno", args=[aluno.pk]))
         self.assertContains(r, "https://wa.me/5517999990000")
+        self.assertContains(r, "Copiar mensagem")
         self.assertEqual(self.client.get(reverse("turma", args=[aluno.turma.pk])).status_code, 200)
         r = self.client.post(reverse("registrar_contato", args=[aluno.pk]), {
             "data": "2027-03-20T10:00", "canal": "whatsapp", "resultado": "retorno", "resolver_alerta": "on"})
