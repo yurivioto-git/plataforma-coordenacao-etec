@@ -82,12 +82,17 @@ def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cur
             alunos=len(encontrados), rms_nao_encontrados=", ".join(l.rm or "(ilegível)" for l, _ in faltando),
             avisos="\n".join(lido.avisos))
         ids = [a.pk for _, a in encontrados]
+        antigas = {(m.aluno_id, m.componente): m.valor
+                   for m in Mencao.objects.filter(aluno_id__in=ids, ano_letivo=ano, bimestre=bimestre)}
         Mencao.objects.filter(aluno_id__in=ids, ano_letivo=ano, bimestre=bimestre).delete()
         Mencao.objects.bulk_create([
             Mencao(aluno=a, ano_letivo=ano, bimestre=bimestre, componente=c, ordem=ordem.get(c, 99), valor=v,
                    importacao=imp)
             for l, a in encontrados for c, v in l.mencoes.items()
         ])
+        novas = {(a.pk, c): v for l, a in encontrados for c, v in l.mencoes.items()}
+        imp.substituidas = sum(1 for k in antigas if k in novas)
+        imp.divergentes = sum(1 for k, v in antigas.items() if k in novas and novas[k] != v)
         livres = [a for a in por_rm.values() if a.situacao == Aluno.Situacao.ATIVO and a.turma_id == turma.pk
                   and a.pk not in ids]
         for l, _ in faltando:

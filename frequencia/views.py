@@ -12,6 +12,7 @@ from . import nsa
 from .forms import ImportarForm
 from .models import Importacao
 from .servicos import CursoNaoCadastrado, importar
+from mencoes import leitor_lista, leitor_pdf
 from mencoes.leitor_pdf import PdfIlegivel
 from mencoes.models import ImportacaoMencoes, Mencao
 from mencoes import resumo as resumo_nsa
@@ -20,15 +21,25 @@ from mencoes.servicos import ImportacaoInvalida, bimestre_do_nome, conferir_resu
 TAMANHO_MAXIMO = 25 * 1024 * 1024
 
 
-def _importar_mencoes(request, arq, bimestre, permitidos):
-    bim = bimestre or bimestre_do_nome(arq.name)
+def _importar_mencoes(request, arq, bimestre, permitidos, conteudo=None, lista=False):
+    if lista:
+        try:
+            _, bim = leitor_lista.ler(conteudo)
+        except PdfIlegivel as e:
+            messages.error(request, f"{arq.name}: {e}")
+            return
+    else:
+        bim = bimestre or bimestre_do_nome(arq.name)
     if not bim:
         messages.error(request, f"{arq.name}: não deu para saber o bimestre pelo nome do arquivo. "
                                 "Escolha o bimestre na lista e envie de novo.")
         return
     try:
-        imp, repetido = importar_pdf(arq.read(), arq.name, request.user, bim,
-                                     cursos_permitidos=None if request.user.is_superuser else permitidos)
+        conteudo = conteudo if conteudo is not None else arq.read()
+        imp, repetido = importar_pdf(
+            conteudo, arq.name, request.user, bim,
+            cursos_permitidos=None if request.user.is_superuser else permitidos,
+            leitor=(lambda c: leitor_lista.ler(c)[0]) if lista else leitor_pdf.ler)
     except (ImportacaoInvalida, PdfIlegivel, CursoNaoCadastrado, PermissionError) as e:
         messages.error(request, f"{arq.name}: {e}")
         return
@@ -38,6 +49,10 @@ def _importar_mencoes(request, arq, bimestre, permitidos):
             arq.name, imp.bimestre, reverse("detalhe_importacao_mencoes", args=[imp.pk])))
         return
     texto = f"{arq.name}: menções do {imp.bimestre}º bimestre de {imp.turma.rotulo} ({imp.alunos} alunos) importadas."
+    if getattr(imp, "substituidas", 0):
+        texto += (f" Havia {imp.substituidas} menções de uma importação anterior: "
+                  + (f"{imp.divergentes} eram diferentes e foram corrigidas pela lista." if imp.divergentes
+                     else "todas iguais."))
     if imp.precisa_atencao:
         messages.warning(request, format_html(
             '{} <strong>Algo precisa de conferência:</strong> <a href="{}">clique aqui para ver o que faltou</a>.',
@@ -86,6 +101,9 @@ def importar_view(request):
                     _importar_mencoes(request, arq, form.cleaned_data.get("bimestre"), permitidos)
                     continue
                 conteudo = arq.read()
+                if leitor_lista.e_lista(conteudo):
+                    _importar_mencoes(request, arq, None, permitidos, conteudo=conteudo, lista=True)
+                    continue
                 if resumo_nsa.e_resumo(conteudo):
                     _importar_resumo(request, arq, conteudo, None if request.user.is_superuser else permitidos)
                     continue

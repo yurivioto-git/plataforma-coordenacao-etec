@@ -34,6 +34,22 @@ def normalizar(txt: str) -> str:
     return re.sub(r"[^A-Z0-9 ]", "", t.upper()).strip()
 
 
+ABREVIATURAS = {
+    "LP": "LINGUA PORTUGUESA", "LI": "LINGUA INGLESA", "EF": "EDUCACAO FISICA", "MAT": "MATEMATICA",
+    "BIO": "BIOLOGIA", "FIS": "FISICA", "QUI": "QUIMICA", "HIST": "HISTORIA", "GEO": "GEOGRAFIA",
+    "PW I": "PROGRAMACAO WEB I", "PW II": "PROGRAMACAO WEB II", "PW III": "PROGRAMACAO WEB III",
+    "PTIC": "PROJETOS DE TECNOLOGIA DE INFORMACAO E COMUNICACAO", "PA": "PROGRAMACAO E ALGORITMOS",
+    "SEIT": "SISTEMAS EMBARCADOS E IOT", "CPRT": "CONDUTA PROFISSIONAL E RELACOES DE TRABALHO",
+    "BD I": "BANCO DE DADOS I", "BD II": "BANCO DE DADOS II", "BD III": "BANCO DE DADOS III",
+}
+
+
+def canonico(nome: str) -> str:
+    """Chave de comparação: “PW I” e “PROGRAMAÇÃO WEB I” viram a mesma."""
+    k = normalizar(nome)
+    return ABREVIATURAS.get(k, k)
+
+
 def _int(v):
     try:
         return int(float(str(v).replace(",", ".")))
@@ -104,14 +120,14 @@ def comparar(resumos, mencoes) -> Comparacao:
     plat = {}
     nomes = {}
     for comp, valor in mencoes:
-        k = normalizar(comp)
+        k = canonico(comp)
         nomes.setdefault(k, comp)
         plat.setdefault(k, {"MB": 0, "B": 0, "R": 0, "I": 0})
         plat[k][valor] = plat[k].get(valor, 0) + 1
     comp = Comparacao()
     usados = set()
     for r in resumos:
-        k = normalizar(r.componente)
+        k = canonico(r.componente)
         if k not in plat:
             parecido = difflib.get_close_matches(k, [x for x in plat if x not in usados], n=1, cutoff=0.8)
             k = parecido[0] if parecido else k
