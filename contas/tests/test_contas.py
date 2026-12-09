@@ -12,7 +12,7 @@ from frequencia.tests import fabrica
 from contas.models import Perfil
 
 SENHA = "senha-bem-longa-123"
-DADOS = {"nome": "Maria Silva", "email": "maria@cps.sp.gov.br", "curso": "Administração", "usuario": "maria.silva",
+DADOS = {"nome": "Maria Silva", "email": "maria@cps.sp.gov.br", "usuario": "maria.silva",
          "senha1": SENHA, "senha2": SENHA, "aceite": "on"}
 ALUNOS = [("91001", "ALUNA FICTICIA", 100, 5)]
 HAB = "ADMINISTRAÇÃO - MTEC - AMS"
@@ -138,6 +138,13 @@ class PrimeiraImportacaoTest(TestCase):
         curso = Curso.objects.get()
         self.assertEqual(list(curso.coordenadores.all()), [User.objects.get(username="maria.silva")])
         self.assertEqual(self.maria.get(reverse("painel")).status_code, 200)
+
+    def test_grafias_diferentes_entre_series_mantem_um_curso(self):
+        self.enviar(self.maria, hab=HAB + " - ANP")
+        arq = SimpleUploadedFile("rel2.xlsx", fabrica.relacao(ALUNOS, serie="2 SERIE", hab=HAB))
+        self.maria.post(reverse("importar"), {"arquivos": arq})
+        self.assertEqual(Curso.objects.count(), 1)
+        self.assertEqual(Curso.objects.get().turmas.count(), 2)
 
     def test_isolamento_entre_coordenadores(self):
         self.enviar(self.maria)

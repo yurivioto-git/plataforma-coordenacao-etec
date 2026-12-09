@@ -28,9 +28,6 @@ class LoginForm(AuthenticationForm):
 class CadastroForm(forms.Form):
     nome = forms.CharField(label="Nome completo", max_length=150)
     email = forms.EmailField(label="E-mail institucional", help_text="Use o seu e-mail @cps.sp.gov.br.")
-    curso = forms.CharField(
-        label="Curso que você coordena", max_length=200,
-        help_text="Ex.: Técnico em Administração (MTec). O administrador confere antes de liberar.")
     usuario = forms.CharField(label="Usuário (para entrar)", max_length=150,
                               help_text="Letras, números e . _ - apenas. Ex.: maria.silva")
     senha1 = forms.CharField(label="Senha", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),

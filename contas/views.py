@@ -33,9 +33,8 @@ def cadastro(request):
                         last_name=partes[1] if len(partes) > 1 else "", is_active=False)
             user.set_password(d["senha1"])
             user.save()
-            Perfil.objects.create(user=user, status=Perfil.Status.PENDENTE, curso_informado=d["curso"],
-                                  aceite_lgpd_em=timezone.now())
-        registrar(user, "cadastro solicitado", detalhe=f"{d['usuario']} · curso informado: {d['curso']}"[:300])
+            Perfil.objects.create(user=user, status=Perfil.Status.PENDENTE, aceite_lgpd_em=timezone.now())
+        registrar(user, "cadastro solicitado", detalhe=f"{d['usuario']}"[:300])
         return render(request, "contas/cadastro_enviado.html", {"nome": partes[0]})
     return render(request, "contas/cadastro.html", {"form": form})
 
