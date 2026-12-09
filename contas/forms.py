@@ -34,7 +34,7 @@ class CadastroForm(forms.Form):
                              help_text="Pelo menos 10 caracteres. Só você saberá a senha: o administrador não a vê.")
     senha2 = forms.CharField(label="Repita a senha", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
     aceite = forms.BooleanField(
-        label="Sou coordenador(a) do curso informado e vou usar os dados dos alunos (menores de idade) só para o "
+        label="Sou coordenador(a) de curso e vou usar os dados dos alunos (menores de idade) só para o "
               "acompanhamento pedagógico, conforme a LGPD.")
     site = forms.CharField(required=False, widget=forms.HiddenInput)  # isca para robôs
 
