@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titulo %}Separar dados entre coordenadores{% endblock %}
+{% block conteudo %}
+<nav class="small mb-2"><a href="{% url 'gestao_usuarios' %}">Usuários</a> › separar dados</nav>
+<h1 class="h3">Separar dados entre coordenadores</h1>
+<p class="text-muted small">Use para desfazer uma mistura. Cada ação pede confirmação e fica na auditoria. Não apaga alunos nem importações: só troca de curso/vínculo.</p>
+
+<h2 class="h5 mt-4">1. Cursos, grafias e coordenadores</h2>
+{% for c in cursos %}
+<div class="card mb-3"><div class="card-body">
+  <div class="fw-bold">{{ c.nome }} <span class="text-muted fw-normal">· curso #{{ c.pk }}</span></div>
+  <div class="small">Habilitação principal: <code>{{ c.habilitacao_nsa }}</code></div>
+  <div class="small mt-2"><strong>Coordenadores:</strong>
+    {% for u in c.coordenadores.all %}
+      <form method="post" action="{% url 'tirar_coordenador' c.pk u.pk %}" class="d-inline">{% csrf_token %}
+        <span class="badge text-bg-light border">{{ u.username }}</span>
+        <button class="btn btn-link btn-sm text-danger p-0 me-2" onclick="return confirm('Tirar {{ u.username }} dos coordenadores deste curso? Ele deixa de ver os dados dele.')">tirar</button></form>
+    {% empty %}<span class="text-muted">ninguém</span>{% endfor %}</div>
+  <div class="small mt-2"><strong>Outras grafias:</strong>
+    {% for g in c.lista_grafias|slice:"1:" %}
+      <form method="post" action="{% url 'mover_grafia' c.pk %}" class="d-inline-flex gap-1 align-items-center me-3">{% csrf_token %}
+        <input type="hidden" name="grafia" value="{{ g }}"><code>{{ g }}</code>
+        <select name="destino" class="form-select form-select-sm w-auto"><option value="">→ criar curso novo com esta grafia</option>{% for d in cursos %}{% if d.pk != c.pk %}<option value="{{ d.pk }}">→ {{ d.habilitacao_nsa }}</option>{% endif %}{% endfor %}</select>
+        <button class="btn btn-sm btn-outline-secondary" onclick="return confirm('Mover esta grafia para outro curso?')">mover</button></form>
+    {% empty %}<span class="text-muted">nenhuma</span>{% endfor %}</div>
+</div></div>
+{% endfor %}
+
+<h2 class="h5 mt-4">2. Turmas com importações de outros coordenadores</h2>
+<p class="small text-muted">Aparecem turmas em que alguém que não é administrador importou faltas. Os alunos <strong>sem data de matrícula</strong> vieram da Relação diária (que não traz a matrícula); se a turma tinha alunos seus da Relação de Faltas (com matrícula), eles ficam onde estão.</p>
+{% for t in turmas %}{% for c in t.cand %}
+<div class="card mb-3 border-warning"><div class="card-body">
+  <div class="fw-bold">{{ t.turma }} · {{ t.curso.habilitacao_nsa }}</div>
+  <div class="small">Importações de <strong>{{ c.usuario.username }}</strong>: {% for i in c.importacoes %}{{ i.arquivo_nome }} ({{ i.alunos }} alunos); {% endfor %}</div>
+  <div class="small">A turma tem {{ c.total }} alunos; <strong>{{ c.sem_matricula }}</strong> sem data de matrícula (a importação dele tinha {{ c.esperados }}).
+    {% if c.sem_matricula != c.esperados %}<span class="text-danger">Os números não batem: confira antes de mover.</span>{% else %}<span class="text-success">Os números batem.</span>{% endif %}</div>
+  <form method="post" action="{% url 'mover_alunos' t.turma.pk c.usuario.pk %}" class="d-flex gap-2 mt-2 align-items-center">{% csrf_token %}
+    <select name="destino" class="form-select form-select-sm w-auto" required><option value="">Mover para o curso…</option>{% for d in cursos %}{% if d.pk != t.curso.pk %}<option value="{{ d.pk }}">{{ d.habilitacao_nsa }}</option>{% endif %}{% endfor %}</select>
+    <button class="btn btn-sm btn-warning" onclick="return confirm('Mover os {{ c.sem_matricula }} alunos sem matrícula e as importações de {{ c.usuario.username }} para o curso escolhido?')">Mover</button></form>
+</div></div>
+{% endfor %}{% empty %}<p class="text-muted">Nenhuma turma com importação de outro coordenador.</p>{% endfor %}
+{% endblock %}

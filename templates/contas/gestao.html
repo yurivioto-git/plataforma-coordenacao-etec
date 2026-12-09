@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block titulo %}Usuários{% endblock %}
 {% block conteudo %}
+<p class="text-end small mb-1"><a href="{% url 'separar_dados' %}">Separar dados entre coordenadores / cursos</a></p>
 <h1 class="h3">Usuários e cadastros</h1>
 
 <h2 class="h5 mt-4">Cadastros aguardando aprovação <span class="badge text-bg-{% if pendentes %}warning{% else %}secondary{% endif %}">{{ pendentes|length }}</span></h2>

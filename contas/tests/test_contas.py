@@ -257,3 +257,46 @@ class CursoCompartilhadoTest(TestCase):
         comum = User.objects.create_user("comum", "c@cps.sp.gov.br", SENHA)
         c = Client(); c.force_login(comum)
         self.assertEqual(c.get(reverse("importar")).status_code, 403)
+
+
+class SepararTest(TestCase):
+    """Desfaz a mistura: alunos sem matrícula + importações do coordenador vão para o curso dele."""
+
+    def setUp(self):
+        from datetime import date
+        from frequencia.models import Importacao
+        self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+        self.mateus = User.objects.create_user("mateus", "m@cps.sp.gov.br", SENHA)
+        self.yuri = Curso.objects.create(nome="DS", habilitacao_nsa="DS - MTEC - AMS", apelidos_nsa="DS - MTEC")
+        self.yuri.coordenadores.add(self.mateus)
+        self.dele = Curso.objects.create(nome="DS2", habilitacao_nsa="DS - MTEC - ANP")
+        from escola.models import Aluno, Turma
+        self.t = Turma.objects.create(curso=self.yuri, ano=2025, ano_letivo=2026, serie="2 SERIE", nome="TURMA A")
+        for rm in ("1", "2"):
+            Aluno.objects.create(turma=self.t, rm=rm, nome="A", data_matricula=date(2025, 1, 1))
+        for rm in ("11", "12", "13"):
+            Aluno.objects.create(turma=self.t, rm=rm, nome="B")
+        self.imp = Importacao.objects.create(turma=self.t, tipo="diaria", arquivo_nome="x", arquivo_hash="h",
+                                             importado_por=self.mateus, alunos=3)
+        self.c = Client(); self.c.force_login(self.admin)
+
+    def test_tela_so_admin(self):
+        c = Client(); c.force_login(self.mateus)
+        self.assertEqual(c.get(reverse("separar_dados")).status_code, 403)
+        self.assertContains(self.c.get(reverse("separar_dados")), "Os números batem")
+
+    def test_mover_alunos_e_importacao(self):
+        self.c.post(reverse("mover_alunos", args=[self.t.pk, self.mateus.pk]), {"destino": self.dele.pk})
+        self.assertEqual(self.t.alunos.count(), 2)
+        nova = self.dele.turmas.get()
+        self.assertEqual(sorted(nova.alunos.values_list("rm", flat=True)), ["11", "12", "13"])
+        self.imp.refresh_from_db()
+        self.assertEqual(self.imp.turma, nova)
+
+    def test_tirar_coordenador_e_mover_grafia(self):
+        self.c.post(reverse("tirar_coordenador", args=[self.yuri.pk, self.mateus.pk]))
+        self.assertFalse(self.yuri.coordenadores.exists())
+        self.c.post(reverse("mover_grafia", args=[self.yuri.pk]), {"grafia": "DS - MTEC", "destino": self.dele.pk})
+        self.yuri.refresh_from_db(); self.dele.refresh_from_db()
+        self.assertEqual(self.yuri.apelidos_nsa, "")
+        self.assertIn("DS - MTEC", self.dele.grafias())

@@ -5,7 +5,7 @@ from django.urls import path
 from buscaativa.views import registrar_contato
 from escola import contatos, views as escola
 from escola.primeiro_acesso import primeiro_acesso
-from contas import views as contas
+from contas import separar as contas_separar, views as contas
 from contas.forms import LoginForm
 from frequencia import views as frequencia
 from mencoes import views as mencoes
@@ -47,5 +47,9 @@ urlpatterns = [
     path("gestao/usuarios/<int:pk>/recusar/", contas.recusar, name="recusar_usuario"),
     path("gestao/usuarios/<int:pk>/ativar/", contas.alternar_ativo, name="alternar_usuario"),
     path("gestao/usuarios/<int:pk>/link-senha/", contas.link_senha, name="link_senha_usuario"),
+    path("gestao/separar/", contas_separar.separar, name="separar_dados"),
+    path("gestao/separar/curso/<int:curso_id>/tirar/<int:user_id>/", contas_separar.tirar_coordenador, name="tirar_coordenador"),
+    path("gestao/separar/curso/<int:curso_id>/grafia/", contas_separar.mover_grafia, name="mover_grafia"),
+    path("gestao/separar/turma/<int:turma_id>/<int:user_id>/", contas_separar.mover_alunos, name="mover_alunos"),
     path("admin/", admin.site.urls),
 ]
