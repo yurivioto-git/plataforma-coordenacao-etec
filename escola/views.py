@@ -41,7 +41,7 @@ def painel(request):
         media = com_freq.aggregate(m=Avg("frequencia__percentual"))["m"]
         acima = com_freq.filter(frequencia__percentual__gte=minimo).count()
         turmas = (
-            curso.turmas.filter(ano_letivo=ano)
+            curso.turmas.filter(ano_letivo=ano).order_by("serie", "nome")
             .annotate(
                 n=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
                 media=Avg("alunos__frequencia__percentual", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
