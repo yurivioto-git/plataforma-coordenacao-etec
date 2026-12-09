@@ -3,7 +3,7 @@
 {% block conteudo %}
 <nav class="small mb-2"><a href="{% url 'importar' %}">Importar</a> › menções do {{ imp.bimestre }}º bimestre</nav>
 <h1 class="h3">Menções do {{ imp.bimestre }}º bimestre · {{ imp.turma.rotulo }}</h1>
-<p class="text-muted small">Arquivo “{{ imp.arquivo_nome }}”, importado em {{ imp.importado_em|date:"d/m/Y H:i" }}. {{ imp.alunos }} alunos com menções gravadas.</p>
+<p class="text-muted small">Arquivo “{{ imp.arquivo_nome }}”, importado em {{ imp.importado_em|date:"d/m/Y H:i" }}. {{ imp.alunos }} alunos com menções gravadas. <a href="{% url 'conferencia_mencoes' imp.turma_id imp.bimestre %}">Conferir com o relatório “Menções entregues” do NSA</a>.</p>
 
 {% if not abertas and not candidatos %}
   <div class="alert alert-success">Tudo certo: todos os alunos ativos da turma têm menções neste bimestre e nada ficou pendente.</div>

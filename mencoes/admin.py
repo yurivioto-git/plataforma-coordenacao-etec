@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ImportacaoMencoes, Mencao, PendenciaMencoes, RiscoMencoes
+from .models import ImportacaoMencoes, Mencao, PendenciaMencoes, ResumoMencoes, RiscoMencoes
 
 
 @admin.register(ImportacaoMencoes)
@@ -27,3 +27,9 @@ class RiscoMencoesAdmin(admin.ModelAdmin):
 class PendenciaMencoesAdmin(admin.ModelAdmin):
     list_display = ("importacao", "tipo", "rm_lido", "componente", "resolvida_em")
     list_filter = ("tipo",)
+
+
+@admin.register(ResumoMencoes)
+class ResumoMencoesAdmin(admin.ModelAdmin):
+    list_display = ("turma", "ano_letivo", "bimestre", "componente", "mb", "b", "r", "i")
+    list_filter = ("ano_letivo", "bimestre", "turma")

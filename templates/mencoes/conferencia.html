@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}Conferência das menções{% endblock %}
+{% block conteudo %}
+<nav class="small mb-2"><a href="{% url 'importar' %}">Importar</a> › conferência das menções</nav>
+<h1 class="h3">Conferência · {{ bimestre }}º bimestre · {{ turma.rotulo }}</h1>
+{% if not comp %}
+  <div class="alert alert-secondary">Ainda não há o relatório “Menções entregues” do NSA para este bimestre. Importe o arquivo rptMencoesEntregues.xlsx.</div>
+{% else %}
+  <p class="text-muted small">Totais por componente do relatório do NSA (oficial) comparados com as menções que a plataforma leu do PDF. Esse relatório não traz alunos, por isso é uma conferência e não substitui o PDF no cálculo do risco de cada aluno.</p>
+  {% if not tem_pdf %}
+    <div class="alert alert-info">O PDF deste bimestre ainda não foi importado: abaixo estão só os totais do NSA. Quando importar o PDF, volte aqui para conferir.</div>
+  {% elif comp.divergentes or comp.sem_resumo %}
+    <div class="alert alert-warning"><strong>{{ comp.divergentes|length }} componente{{ comp.divergentes|length|pluralize }} com diferença.</strong> Diferença costuma indicar uma menção lida errado no PDF, aluno ausente do PDF ou aluno transferido no NSA. Confira nas páginas de detalhe da importação do PDF.</div>
+  {% else %}
+    <div class="alert alert-success">Tudo bate: os totais lidos do PDF são iguais aos do NSA em todos os componentes.</div>
+  {% endif %}
+  <div class="table-responsive"><table class="table table-sm align-middle">
+    <thead><tr><th>Componente</th><th class="text-center">MB</th><th class="text-center">B</th><th class="text-center">R</th><th class="text-center">I</th>{% if tem_pdf %}<th>Plataforma (PDF)</th><th></th>{% endif %}</tr></thead>
+    <tbody>{% for l in comp.linhas %}
+      <tr {% if tem_pdf and not l.ok %}class="table-warning"{% endif %}><td>{{ l.componente }}</td>
+        <td class="text-center">{{ l.nsa.MB }}</td><td class="text-center">{{ l.nsa.B }}</td><td class="text-center">{{ l.nsa.R }}</td><td class="text-center fw-bold">{{ l.nsa.I }}</td>
+        {% if tem_pdf %}<td class="small">{% if l.plataforma %}MB {{ l.plataforma.MB }} · B {{ l.plataforma.B }} · R {{ l.plataforma.R }} · I {{ l.plataforma.I }}{% else %}<span class="text-muted">sem menções no PDF</span>{% endif %}</td>
+        <td>{% if l.ok %}✓{% else %}⚠{% endif %}</td>{% endif %}</tr>
+    {% endfor %}</tbody></table></div>
+  {% if comp.sem_resumo %}<p class="small text-muted">No PDF, mas fora do relatório do NSA: {{ comp.sem_resumo|join:", " }}.</p>{% endif %}
+{% endif %}
+{% endblock %}

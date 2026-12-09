@@ -131,3 +131,26 @@ class RiscoMencoes(models.Model):
             return ""
         d = self.quantidade_i - self.quantidade_i_anterior
         return "piorou" if d > 0 else "melhorou" if d < 0 else "igual"
+
+
+class ResumoMencoes(models.Model):
+    """Totais de MB/B/R/I por componente (relatório “Menções entregues” do NSA), sem alunos."""
+    turma = models.ForeignKey(Turma, on_delete=models.CASCADE, related_name="resumos_mencoes")
+    ano_letivo = models.PositiveIntegerField()
+    bimestre = models.PositiveSmallIntegerField()
+    componente = models.CharField(max_length=80)
+    mb = models.PositiveIntegerField(default=0)
+    b = models.PositiveIntegerField(default=0)
+    r = models.PositiveIntegerField(default=0)
+    i = models.PositiveIntegerField(default=0)
+    arquivo_nome = models.CharField(max_length=255)
+    arquivo_hash = models.CharField(max_length=64)
+    importado_em = models.DateTimeField(auto_now=True)
+    importado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ["turma", "ano_letivo", "bimestre", "id"]
+        verbose_name = "resumo de menções (NSA)"
+        verbose_name_plural = "resumos de menções (NSA)"
+        constraints = [models.UniqueConstraint(fields=["turma", "ano_letivo", "bimestre", "componente"],
+                                               name="resumo_mencoes_unico")]

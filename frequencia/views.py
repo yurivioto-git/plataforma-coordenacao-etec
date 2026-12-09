@@ -13,8 +13,9 @@ from .forms import ImportarForm
 from .models import Importacao
 from .servicos import CursoNaoCadastrado, importar
 from mencoes.leitor_pdf import PdfIlegivel
-from mencoes.models import ImportacaoMencoes
-from mencoes.servicos import ImportacaoInvalida, bimestre_do_nome, importar_pdf
+from mencoes.models import ImportacaoMencoes, Mencao
+from mencoes import resumo as resumo_nsa
+from mencoes.servicos import ImportacaoInvalida, bimestre_do_nome, conferir_resumo, importar_pdf, importar_resumo
 
 TAMANHO_MAXIMO = 25 * 1024 * 1024
 
@@ -45,6 +46,30 @@ def _importar_mencoes(request, arq, bimestre, permitidos):
         messages.success(request, texto)
 
 
+def _importar_resumo(request, arq, conteudo, permitidos):
+    try:
+        afetados = importar_resumo(conteudo, arq.name, request.user, cursos_permitidos=permitidos)
+    except (resumo_nsa.FormatoInvalido, ImportacaoInvalida, CursoNaoCadastrado, PermissionError) as e:
+        messages.error(request, f"{arq.name}: {e}")
+        return
+    for turma, ano, bim in afetados:
+        comp = conferir_resumo(turma, ano, bim)
+        link = reverse("conferencia_mencoes", args=[turma.pk, bim])
+        tem_pdf = Mencao.objects.filter(aluno__turma=turma, ano_letivo=ano, bimestre=bim).exists()
+        if tem_pdf and comp and comp.divergentes:
+            messages.warning(request, format_html(
+                '{}: totais do {}º bim de {} importados, mas <strong>{} componente(s) diferem do PDF</strong>. '
+                '<a href="{}">Ver a conferência</a>.', arq.name, bim, turma.rotulo, len(comp.divergentes), link))
+        elif tem_pdf:
+            messages.success(request, format_html(
+                '{}: totais do {}º bim de {} importados e <strong>batem com o PDF</strong>. <a href="{}">Ver</a>.',
+                arq.name, bim, turma.rotulo, link))
+        else:
+            messages.success(request, format_html(
+                '{}: totais do {}º bim de {} importados. Importe o PDF para cruzar com os alunos. <a href="{}">Ver</a>.',
+                arq.name, bim, turma.rotulo, link))
+
+
 def importar_view(request):
     permitidos = cursos_gerenciaveis(request.user)
     if not pode_importar(request.user):
@@ -60,9 +85,13 @@ def importar_view(request):
                 if arq.name.lower().endswith(".pdf"):
                     _importar_mencoes(request, arq, form.cleaned_data.get("bimestre"), permitidos)
                     continue
+                conteudo = arq.read()
+                if resumo_nsa.e_resumo(conteudo):
+                    _importar_resumo(request, arq, conteudo, None if request.user.is_superuser else permitidos)
+                    continue
                 try:
                     imp, repetido = importar(
-                        arq.read(), arq.name, request.user,
+                        conteudo, arq.name, request.user,
                         cursos_permitidos=None if request.user.is_superuser else permitidos,
                         criar_curso=criar,
                     )

@@ -28,6 +28,7 @@ urlpatterns = [
     path("pendencias-mencoes/<int:pk>/lancar/", mencoes.lancar_celula, name="lancar_celula_mencoes"),
     path("turmas/<int:pk>/mencoes/", mencoes.apresentacao, name="apresentacao_mencoes"),
     path("turmas/<int:pk>/relatorio-mencoes.pdf", mencoes.relatorio_pdf, name="relatorio_mencoes"),
+    path("turmas/<int:pk>/mencoes/<int:bimestre>/conferencia/", mencoes.conferencia, name="conferencia_mencoes"),
     path("alertas/", frequencia.alertas_view, name="alertas"),
     path("importar/", frequencia.importar_view, name="importar"),
     path("primeiro-acesso/", primeiro_acesso, name="primeiro_acesso"),

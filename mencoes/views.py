@@ -174,3 +174,14 @@ def lancar_aluno(request, pk, aluno_id):
         servicos.lancar_manual(imp, aluno, valores, request.user)
         messages.success(request, f"{len(valores)} menções lançadas para {aluno.nome} (RM {aluno.rm}).")
     return redirect("detalhe_importacao_mencoes", pk=imp.pk)
+
+
+def conferencia(request, pk, bimestre):
+    """Compara o relatório “Menções entregues” do NSA com as menções lidas do PDF, por componente."""
+    turma = get_object_or_404(turmas_visiveis(request.user), pk=pk)
+    ano = turma.ano_letivo
+    comp = servicos.conferir_resumo(turma, ano, bimestre)
+    tem_pdf = Mencao.objects.filter(aluno__turma=turma, ano_letivo=ano, bimestre=bimestre).exists()
+    registrar(request.user, "consulta conferência de menções", detalhe=f"{turma} {bimestre}º bim")
+    return render(request, "mencoes/conferencia.html", {"turma": turma, "bimestre": bimestre, "comp": comp,
+                                                         "tem_pdf": tem_pdf})

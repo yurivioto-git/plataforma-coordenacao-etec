@@ -6,7 +6,7 @@ from collections import Counter
 from django.db import transaction
 from django.utils import timezone
 
-from escola.models import Aluno, registrar
+from escola.models import Aluno, Turma, registrar
 from frequencia.models import Alerta
 from frequencia.servicos import CursoNaoCadastrado, achar_curso
 
@@ -215,3 +215,44 @@ def _alerta(aluno, risco):
         aberto.resolvido_em = timezone.now()
         aberto.resolvido_automaticamente = True
         aberto.save(update_fields=["resolvido_em", "resolvido_automaticamente", "atualizado_em"])
+
+
+def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitidos=None):
+    """Importa o “Menções entregues” (totais por componente). Devolve a lista de (turma, ano, bimestre) afetados."""
+    from . import resumo as rs
+    from .models import ResumoMencoes
+    linhas = rs.ler(conteudo)
+    h = hashlib.sha256(conteudo).hexdigest()
+    afetados, ordem = [], {}
+    with transaction.atomic():
+        for l in linhas:
+            curso = achar_curso(l.curso)
+            if curso is None:
+                raise CursoNaoCadastrado(l.curso)
+            if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
+                raise PermissionError(f"Você não coordena o curso {curso}.")
+            turma = (Turma.objects.filter(curso=curso, serie__iexact=l.serie, nome__iexact=l.turma)
+                     .order_by("-ano_letivo", "-ano").first())
+            if turma is None:
+                raise ImportacaoInvalida(
+                    f"a turma {l.serie} {l.turma} não existe na plataforma. Importe antes a Relação de Faltas dela.")
+            ano = turma.ano_letivo or timezone.localdate().year
+            ResumoMencoes.objects.update_or_create(
+                turma=turma, ano_letivo=ano, bimestre=l.bimestre, componente=l.componente[:80],
+                defaults=dict(mb=l.mb, b=l.b, r=l.r, i=l.i, arquivo_nome=nome_arquivo[:255], arquivo_hash=h,
+                              importado_por=usuario if getattr(usuario, "is_authenticated", False) else None))
+            if (turma, ano, l.bimestre) not in afetados:
+                afetados.append((turma, ano, l.bimestre))
+    registrar(usuario, "importação resumo menções", detalhe=f"{nome_arquivo}"[:300])
+    return afetados
+
+
+def conferir_resumo(turma, ano, bimestre):
+    """Compara os totais do NSA com as menções lidas do PDF. None se não há resumo."""
+    from . import resumo as rs
+    from .models import ResumoMencoes
+    resumos = list(ResumoMencoes.objects.filter(turma=turma, ano_letivo=ano, bimestre=bimestre))
+    if not resumos:
+        return None
+    menc = Mencao.objects.filter(aluno__turma=turma, ano_letivo=ano, bimestre=bimestre).values_list("componente", "valor")
+    return rs.comparar(resumos, menc)
