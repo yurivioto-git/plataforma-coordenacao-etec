@@ -31,8 +31,9 @@ def painel(request):
     abertos = alertas_abertos(request.user)
     cursos = []
     for curso in cursos_visiveis(request.user):
-        ano = curso.turmas.order_by("-ano").values_list("ano", flat=True).first()
-        ativos = Aluno.objects.filter(turma__curso=curso, turma__ano=ano)
+        # Ano letivo dos dados mais recentes (o "Ano" do NSA é o de ingresso da turma).
+        ano = curso.turmas.exclude(ano_letivo=None).order_by("-ano_letivo").values_list("ano_letivo", flat=True).first()
+        ativos = Aluno.objects.filter(turma__curso=curso, turma__ano_letivo=ano)
         matriculados = ativos.count()
         ativos = ativos.filter(situacao=Aluno.Situacao.ATIVO)
         n_ativos = ativos.count()
@@ -40,7 +41,7 @@ def painel(request):
         media = com_freq.aggregate(m=Avg("frequencia__percentual"))["m"]
         acima = com_freq.filter(frequencia__percentual__gte=minimo).count()
         turmas = (
-            curso.turmas.filter(ano=ano)
+            curso.turmas.filter(ano_letivo=ano)
             .annotate(
                 n=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
                 media=Avg("alunos__frequencia__percentual", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),

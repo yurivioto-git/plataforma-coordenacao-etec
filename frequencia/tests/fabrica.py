@@ -7,16 +7,17 @@ import openpyxl
 HAB = "DESENVOLVIMENTO DE SISTEMAS - MTEC - AMS - ANP"
 
 
-def relacao(alunos, turma="TURMA A", serie="1 SERIE", ano=2027, hab=HAB):
+def relacao(alunos, turma="TURMA A", serie="1 SERIE", ano=2027, hab=HAB, letivo=None):
+    letivo = letivo or ano
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.append(["Relação de Faltas"])
     ws.append([f"Habilitação: {hab} Turma: {turma} Semestre:  Ano: {ano} Módulo/Série: {serie} "
-               f"Componente Curricular:  Período: 11/02/{ano} a 20/03/{ano}"])
+               f"Componente Curricular:  Período: 11/02/{letivo} a 20/03/{letivo}"])
     ws.append([])
     ws.append(["RM", "NOME", "AULAS", "FALTAS", "FREQ. %", "MATRÍCULA"])
     for rm, nome, aulas, faltas in alunos:
-        ws.append([rm, nome, aulas, faltas, 100 * (aulas - faltas) / aulas, datetime(ano, 1, 20)])
+        ws.append([rm, nome, aulas, faltas, 100 * (aulas - faltas) / aulas, datetime(letivo, 1, 20)])
     b = BytesIO()
     wb.save(b)
     return b.getvalue()

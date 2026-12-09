@@ -1,5 +1,7 @@
 #!/bin/sh
 set -e
+# Cópia de segurança antes de aplicar migrações (mantém as 10 últimas).
+if [ -f "$DB_PATH" ]; then python manage.py backup /app/dados/backups --manter 10 || true; fi
 python manage.py migrate --noinput
 # Cria o administrador na primeira subida, se as variáveis existirem.
 if [ -n "$ADMIN_USUARIO" ] && [ -n "$ADMIN_SENHA" ]; then

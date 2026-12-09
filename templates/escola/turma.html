@@ -2,7 +2,7 @@
 {% block titulo %}{{ turma.rotulo }}{% endblock %}
 {% block conteudo %}
 <nav class="small mb-2"><a href="{% url 'painel' %}">Painel</a> › {{ turma.curso.nome }}</nav>
-<h1 class="h3">{{ turma.rotulo }} <span class="text-muted h5">{{ turma.ano }}</span></h1>
+<h1 class="h3">{{ turma.rotulo }} <span class="text-muted h5">{{ turma.ano_letivo|default:turma.ano }} · ingresso {{ turma.ano }}</span></h1>
 {% if ultima %}<p class="small text-muted">Última importação: {{ ultima.get_tipo_display }}, {{ ultima.importado_em|date:"d/m/Y H:i" }}{% if ultima.periodo_fim %} (dados até {{ ultima.periodo_fim|date:"d/m/Y" }}){% endif %}.</p>{% endif %}
 <div class="row g-3">
   <div class="col-lg-8">

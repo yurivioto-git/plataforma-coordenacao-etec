@@ -6,13 +6,14 @@ from .models import Aluno, Curso, RegistroAuditoria, Turma
 @admin.register(Curso)
 class CursoAdmin(admin.ModelAdmin):
     list_display = ["nome", "habilitacao_nsa"]
+    fields = ["nome", "habilitacao_nsa", "apelidos_nsa", "coordenadores", "leitores"]
     filter_horizontal = ["coordenadores", "leitores"]
 
 
 @admin.register(Turma)
 class TurmaAdmin(admin.ModelAdmin):
-    list_display = ["__str__", "curso", "ano"]
-    list_filter = ["curso", "ano"]
+    list_display = ["__str__", "curso", "ano", "ano_letivo"]
+    list_filter = ["curso", "ano_letivo"]
 
 
 @admin.register(Aluno)

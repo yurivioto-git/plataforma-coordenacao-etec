@@ -10,6 +10,10 @@ class Curso(models.Model):
         "habilitação no NSA", max_length=200, unique=True,
         help_text="Texto exatamente como aparece no cabeçalho das exportações do NSA.",
     )
+    apelidos_nsa = models.TextField(
+        "outras grafias no NSA", blank=True,
+        help_text="Uma por linha. O NSA às vezes muda o texto da habilitação entre turmas (ex.: com ou sem “- ANP”).",
+    )
     coordenadores = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="cursos_coordenados", blank=True)
     leitores = models.ManyToManyField(
         settings.AUTH_USER_MODEL, related_name="cursos_leitura", blank=True,
@@ -22,15 +26,30 @@ class Curso(models.Model):
     def __str__(self):
         return self.nome
 
+    def grafias(self):
+        return [self.habilitacao_nsa] + [g.strip() for g in self.apelidos_nsa.splitlines() if g.strip()]
+
+    def adicionar_grafia(self, texto):
+        if texto.upper() not in (g.upper() for g in self.grafias()):
+            self.apelidos_nsa = (self.apelidos_nsa.strip() + "\n" + texto).strip()
+            self.save(update_fields=["apelidos_nsa"])
+
+
+def mesma_habilitacao(a: str, b: str) -> bool:
+    """Considera a mesma habilitação quando uma grafia é a outra com sufixo (ex.: “... - AMS” e “... - AMS - ANP”)."""
+    a, b = " ".join(a.upper().split()), " ".join(b.upper().split())
+    return a == b or a.startswith(b + " -") or b.startswith(a + " -")
+
 
 class Turma(models.Model):
     curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="turmas")
-    ano = models.PositiveIntegerField()
+    ano = models.PositiveIntegerField("ano de ingresso", help_text="Campo “Ano” do cabeçalho do NSA.")
+    ano_letivo = models.PositiveIntegerField(null=True, blank=True, help_text="Ano dos dados mais recentes importados.")
     serie = models.CharField("módulo/série", max_length=40)
     nome = models.CharField(max_length=40, help_text="Ex.: TURMA A")
 
     class Meta:
-        ordering = ["curso", "-ano", "serie", "nome"]
+        ordering = ["curso", "serie", "nome", "-ano"]
         constraints = [models.UniqueConstraint(fields=["curso", "ano", "serie", "nome"], name="turma_unica")]
 
     def __str__(self):

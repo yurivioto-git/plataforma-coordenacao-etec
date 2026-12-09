@@ -146,3 +146,20 @@ class PrimeiroAcessoTest(TestCase):
         self.assertTrue(User.objects.get(username="coord").is_superuser)
         self.client.logout()
         self.assertEqual(self.client.get(reverse("primeiro_acesso")).status_code, 404)
+
+
+class TresSeriesTest(TestCase):
+    """O "Ano" do NSA é o de ingresso; a habilitação pode vir com ou sem "- ANP"."""
+
+    def test_painel_mostra_as_tres_series_no_mesmo_curso(self):
+        coord = User.objects.create_user("coord", password="x" * 12)
+        base = "DESENVOLVIMENTO DE SISTEMAS - MTEC - AMS"
+        Curso.objects.create(nome="DS AMS", habilitacao_nsa=base + " - ANP").coordenadores.add(coord)
+        importar(fabrica.relacao(ALUNOS, serie="1 SERIE", ano=2026, hab=base + " - ANP", letivo=2026), "1.xlsx", coord)
+        importar(fabrica.relacao(ALUNOS, serie="2 SERIE", ano=2025, hab=base, letivo=2026), "2.xlsx", coord)
+        importar(fabrica.relacao([("90009", "ALUNO TRES", 100, 1)], serie="3 SERIE", ano=2024, hab=base, letivo=2026), "3.xlsx", coord)
+        self.assertEqual(Curso.objects.count(), 1)
+        self.client.force_login(coord)
+        r = self.client.get(reverse("painel"))
+        for serie in ["1ª série", "2ª série", "3ª série"]:
+            self.assertContains(r, serie)

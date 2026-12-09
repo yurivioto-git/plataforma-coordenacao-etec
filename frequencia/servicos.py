@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from escola.models import Aluno, Curso, Turma, registrar
+from escola.models import Aluno, Curso, Turma, mesma_habilitacao, registrar
 
 from . import nsa
 from .models import Alerta, FaltaDiaria, FrequenciaComponente, FrequenciaResumo, Importacao
@@ -25,8 +25,16 @@ def _hash(conteudo: bytes) -> str:
     return hashlib.sha256(conteudo).hexdigest()
 
 
+def achar_curso(habilitacao: str):
+    for curso in Curso.objects.all():
+        if any(mesma_habilitacao(habilitacao, g) for g in curso.grafias()):
+            curso.adicionar_grafia(habilitacao)
+            return curso
+    return None
+
+
 def _curso(habilitacao: str, usuario, criar: bool) -> Curso:
-    curso = Curso.objects.filter(habilitacao_nsa__iexact=habilitacao).first()
+    curso = achar_curso(habilitacao)
     if curso:
         return curso
     if not criar:
@@ -49,6 +57,10 @@ def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos
     if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
         raise PermissionError(f"Você não coordena o curso {curso}.")
     turma, _ = Turma.objects.get_or_create(curso=curso, ano=cab.ano, serie=cab.serie, nome=cab.turma)
+    letivo = (cab.periodo_fim or cab.periodo_inicio or timezone.localdate()).year
+    if turma.ano_letivo is None or letivo > turma.ano_letivo:
+        turma.ano_letivo = letivo
+        turma.save(update_fields=["ano_letivo"])
 
     h = _hash(conteudo)
     anterior = Importacao.objects.filter(turma=turma, arquivo_hash=h).first()

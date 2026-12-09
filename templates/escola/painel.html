@@ -7,7 +7,7 @@
 </div>
 {% for c in cursos %}
 <section class="mb-5">
-  <h2 class="h5">{{ c.curso.nome }} {% if c.ano %}<span class="text-muted">· {{ c.ano }}</span>{% endif %}</h2>
+  <h2 class="h5">{{ c.curso.nome }} {% if c.ano %}<span class="text-muted">· ano letivo {{ c.ano }}</span>{% endif %}</h2>
   {% if not c.ano %}
     <p class="text-muted">Nenhuma turma ainda. Importe uma exportação do NSA para começar.</p>
   {% else %}
