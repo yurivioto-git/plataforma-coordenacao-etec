@@ -26,6 +26,50 @@ class ImportacaoMencoes(models.Model):
     def __str__(self):
         return f"{self.bimestre}º bim {self.ano_letivo} – {self.turma}"
 
+    @property
+    def pendencias_abertas(self):
+        return self.pendencias.filter(resolvida_em__isnull=True)
+
+    @property
+    def alunos_sem_mencao(self):
+        """Alunos ativos da turma que ficaram sem nenhuma menção neste bimestre."""
+        com = Mencao.objects.filter(ano_letivo=self.ano_letivo, bimestre=self.bimestre,
+                                    aluno__turma=self.turma).values("aluno_id")
+        return (self.turma.alunos.filter(situacao=Aluno.Situacao.ATIVO).exclude(pk__in=com).order_by("nome"))
+
+    @property
+    def precisa_atencao(self):
+        return self.pendencias_abertas.exists() or self.alunos_sem_mencao.exists()
+
+
+class PendenciaMencoes(models.Model):
+    """Algo que a leitura do PDF não conseguiu resolver sozinha e que a coordenação confere à mão."""
+
+    class Tipo(models.TextChoices):
+        RM = "rm", "RM não encontrado na plataforma"
+        CELULA = "celula", "Menção ilegível"
+
+    importacao = models.ForeignKey(ImportacaoMencoes, on_delete=models.CASCADE, related_name="pendencias")
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    rm_lido = models.CharField(max_length=20, blank=True)
+    componente = models.CharField(max_length=80, blank=True)
+    mencoes = models.JSONField(default=dict, blank=True, help_text="Menções lidas da linha (tipo RM).")
+    componentes_ordem = models.JSONField(default=dict, blank=True)
+    aluno = models.ForeignKey(Aluno, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+                              help_text="Aluno da linha (tipo célula) ou aluno associado depois (tipo RM).")
+    sugestao = models.ForeignKey(Aluno, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    pagina = models.PositiveSmallIntegerField(default=0)
+    linha = models.PositiveSmallIntegerField(default=0)
+    resolvida_em = models.DateTimeField(null=True, blank=True)
+    resolvida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name="+")
+    descartada = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["resolvida_em", "pagina", "linha", "componente"]
+        verbose_name = "pendência de menções"
+        verbose_name_plural = "pendências de menções"
+
 
 class Mencao(models.Model):
     class Valor(models.TextChoices):

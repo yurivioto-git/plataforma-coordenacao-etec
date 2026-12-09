@@ -141,3 +141,86 @@ def planilha_turma(request, pk):
                         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     resp["Content-Disposition"] = f'attachment; filename="{nome}"'
     return resp
+
+
+# ---------------------------------------------------------------- detalhe da importação e correções
+from django.contrib import messages  # noqa: E402
+from django.shortcuts import redirect, render  # noqa: E402
+from django.views.decorators.http import require_POST  # noqa: E402
+
+from escola.acesso import cursos_gerenciaveis, exigir_curso  # noqa: E402
+from escola.models import Aluno  # noqa: E402
+
+from . import servicos  # noqa: E402
+from .models import ImportacaoMencoes, PendenciaMencoes  # noqa: E402
+
+
+def _importacao(request, pk, gerenciar=False):
+    imp = get_object_or_404(ImportacaoMencoes.objects.select_related("turma__curso"), pk=pk)
+    exigir_curso(request.user, imp.turma.curso, gerenciar=gerenciar)
+    return imp
+
+
+def detalhe_importacao(request, pk):
+    imp = _importacao(request, pk)
+    candidatos = list(imp.alunos_sem_mencao)
+    componentes = []
+    for m in imp.mencoes.order_by("ordem"):
+        if m.componente not in componentes:
+            componentes.append(m.componente)
+    pendencias = list(imp.pendencias.select_related("aluno", "sugestao"))
+    registrar(request.user, "consulta importação de menções", detalhe=str(imp))
+    return render(request, "mencoes/detalhe_importacao.html", {
+        "imp": imp,
+        "abertas": [p for p in pendencias if not p.resolvida_em],
+        "resolvidas": [p for p in pendencias if p.resolvida_em],
+        "candidatos": candidatos,
+        "componentes": componentes,
+        "valores": Mencao.Valor.choices,
+        "pode_corrigir": cursos_gerenciaveis(request.user).filter(pk=imp.turma.curso_id).exists(),
+    })
+
+
+@require_POST
+def associar_rm(request, pk):
+    p = get_object_or_404(PendenciaMencoes, pk=pk, tipo=PendenciaMencoes.Tipo.RM, resolvida_em=None)
+    imp = _importacao(request, p.importacao_id, gerenciar=True)
+    if request.POST.get("acao") == "descartar":
+        from django.utils import timezone
+        p.resolvida_em, p.resolvida_por, p.descartada = timezone.now(), request.user, True
+        p.save()
+        registrar(request.user, "menções: linha descartada", detalhe=f"RM lido {p.rm_lido} ({imp})")
+        messages.info(request, f"Linha do RM {p.rm_lido} descartada.")
+    else:
+        aluno = get_object_or_404(imp.turma.alunos, pk=request.POST.get("aluno") or 0)
+        servicos.associar_rm(p, aluno, request.user)
+        messages.success(request, f"Menções do RM {p.rm_lido} lançadas para {aluno.nome} (RM {aluno.rm}).")
+    return redirect("detalhe_importacao_mencoes", pk=imp.pk)
+
+
+@require_POST
+def lancar_celula(request, pk):
+    p = get_object_or_404(PendenciaMencoes, pk=pk, tipo=PendenciaMencoes.Tipo.CELULA, resolvida_em=None)
+    imp = _importacao(request, p.importacao_id, gerenciar=True)
+    valor = request.POST.get("valor")
+    if valor not in Mencao.Valor.values:
+        messages.error(request, "Escolha a menção (MB, B, R ou I).")
+    else:
+        servicos.lancar_mencao(p, valor, request.user)
+        messages.success(request, f"{p.componente} de {p.aluno.nome} lançado: {valor}.")
+    return redirect("detalhe_importacao_mencoes", pk=imp.pk)
+
+
+@require_POST
+def lancar_aluno(request, pk, aluno_id):
+    imp = _importacao(request, pk, gerenciar=True)
+    aluno = get_object_or_404(imp.turma.alunos, pk=aluno_id)
+    componentes = list(dict.fromkeys(imp.mencoes.order_by("ordem").values_list("componente", flat=True)))
+    valores = {c: request.POST.get(f"m{i}") for i, c in enumerate(componentes)}
+    valores = {c: v for c, v in valores.items() if v in Mencao.Valor.values}
+    if not valores:
+        messages.error(request, "Escolha ao menos uma menção para lançar.")
+    else:
+        servicos.lancar_manual(imp, aluno, valores, request.user)
+        messages.success(request, f"{len(valores)} menções lançadas para {aluno.nome} (RM {aluno.rm}).")
+    return redirect("detalhe_importacao_mencoes", pk=imp.pk)

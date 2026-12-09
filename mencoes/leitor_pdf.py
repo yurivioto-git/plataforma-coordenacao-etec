@@ -32,6 +32,9 @@ class LinhaAluno:
     mencoes: dict  # componente -> "MB"/"B"/"R"/"I"
     resultado: str = ""
     frequencia: float | None = None
+    ilegiveis: list = field(default_factory=list)  # componentes cuja menção não foi possível ler
+    pagina: int = 0
+    linha: int = 0
 
 
 @dataclass
@@ -251,9 +254,8 @@ def _ler_pagina(img: Image.Image, n: int, res: ResultadoPdf):
 
     # RM (sempre preenchido) – uma leitura para a coluna inteira.
     rm_cels = [_aparar(recorte(k, 0)) for k in range(len(linhas))]
-    rms = _ler_coluna(rm_cels, "0123456789")
-    if len(rms) != len(linhas):
-        rms = [_ler_um(c, "0123456789") for c in rm_cels]
+    # Cada RM é lido sozinho e ampliado (a leitura da coluna inteira confundia 9 com 0 em alguns casos).
+    rms = [_ler_um(_ampliar(c), "0123456789", psm=7) for c in rm_cels]
     resultado_cels = [_aparar(recorte(k, len(colunas) - 1)) for k in range(len(linhas))]
     resultados = _ler_coluna(resultado_cels, "ABCDEFGHIJKLMNOPQRSTUVWXYZ ", psm=6)
     if len(resultados) != len(linhas):
@@ -270,23 +272,21 @@ def _ler_pagina(img: Image.Image, n: int, res: ResultadoPdf):
     lidas = [classificar_mencao(c) or "" for c in cels]
     if res.depurar is not None:
         res.depurar += [(n, k, nome, c, m) for (k, nome), c, m in zip(posicoes, cels, lidas)]
-    por_linha = {}
+    por_linha, ilegiveis = {}, {}
     for (k, nome), txt in zip(posicoes, lidas):
         m = _normalizar_mencao(txt)
         if m is None:
-            res.avisos.append(f"Página {n}, linha {k + 1}, {nome}: não consegui ler “{txt}”.")
+            ilegiveis.setdefault(k, []).append(nome)
             continue
         por_linha.setdefault(k, {})[nome] = m
 
     freqs = [None] * len(linhas)
     for k in range(len(linhas)):
         rm = re.sub(r"\D", "", rms[k] if k < len(rms) else "")
-        if not rm:
-            res.avisos.append(f"Página {n}, linha {k + 1}: RM ilegível.")
-            continue
         res.alunos.append(LinhaAluno(rm=rm, mencoes=por_linha.get(k, {}),
                                      resultado=resultados[k] if k < len(resultados) else "",
-                                     frequencia=freqs[k]))
+                                     frequencia=freqs[k], ilegiveis=ilegiveis.get(k, []),
+                                     pagina=n, linha=k + 1))
 
 
 def _nome_cabecalho(c: Image.Image) -> str:

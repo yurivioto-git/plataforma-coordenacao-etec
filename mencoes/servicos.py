@@ -11,7 +11,7 @@ from frequencia.models import Alerta
 from frequencia.servicos import CursoNaoCadastrado, achar_curso
 
 from . import leitor_pdf
-from .models import LIMITE_REPROVACAO, ImportacaoMencoes, Mencao, RiscoMencoes
+from .models import LIMITE_REPROVACAO, ImportacaoMencoes, Mencao, PendenciaMencoes, RiscoMencoes
 
 
 class ImportacaoInvalida(Exception):
@@ -32,8 +32,14 @@ def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cur
     """Devolve (importação, repetido). Levanta ImportacaoInvalida / CursoNaoCadastrado / PermissionError."""
     h = hashlib.sha256(conteudo).hexdigest()
     anterior = ImportacaoMencoes.objects.filter(arquivo_hash=h, bimestre=bimestre).first()
+    reprocessar = None
     if anterior:
-        return anterior, True
+        # Mesmo PDF enviado de novo: só relê se a importação anterior ficou incompleta e ninguém corrigiu nada
+        # à mão (para não apagar correções feitas na tela de detalhes).
+        tem_correcao = anterior.pendencias.filter(resolvida_em__isnull=False).exists()
+        if tem_correcao or not (anterior.precisa_atencao or anterior.rms_nao_encontrados):
+            return anterior, True
+        reprocessar = anterior
     try:
         lido = leitor(conteudo)
     except leitor_pdf.PdfIlegivel as e:
@@ -55,32 +61,114 @@ def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cur
     por_rm = {}
     for a in alunos_curso:
         por_rm.setdefault(_rm(a.rm), a)
-    linhas = [(l, por_rm.get(_rm(l.rm))) for l in lido.alunos if l.mencoes]
+    linhas = [(l, por_rm.get(_rm(l.rm)) if l.rm else None) for l in lido.alunos if l.mencoes or l.ilegiveis]
     encontrados = [(l, a) for l, a in linhas if a]
-    faltando = [l.rm for l, a in linhas if not a]
+    faltando = [(l, a) for l, a in linhas if not a]
     if not encontrados:
         raise ImportacaoInvalida(
             "nenhum RM do PDF foi encontrado na plataforma. Importe antes a Relação de Faltas da turma no NSA.")
     turma = Counter(a.turma for _, a in encontrados).most_common(1)[0][0]
     ano = lido.ano or turma.ano_letivo
+    ordem = {c: i for i, c in enumerate(lido.componentes)}
 
     with transaction.atomic():
+        afetados = []
+        if reprocessar:
+            afetados = list(Aluno.objects.filter(mencoes__importacao=reprocessar).distinct())
+            reprocessar.delete()  # apaga também as menções e pendências dessa leitura
         imp = ImportacaoMencoes.objects.create(
             turma=turma, ano_letivo=ano, bimestre=bimestre, arquivo_nome=nome_arquivo[:255], arquivo_hash=h,
             importado_por=usuario if getattr(usuario, "is_authenticated", False) else None,
-            alunos=len(encontrados), rms_nao_encontrados=", ".join(faltando), avisos="\n".join(lido.avisos))
+            alunos=len(encontrados), rms_nao_encontrados=", ".join(l.rm or "(ilegível)" for l, _ in faltando),
+            avisos="\n".join(lido.avisos))
         ids = [a.pk for _, a in encontrados]
         Mencao.objects.filter(aluno_id__in=ids, ano_letivo=ano, bimestre=bimestre).delete()
-        ordem = {c: i for i, c in enumerate(lido.componentes)}
         Mencao.objects.bulk_create([
             Mencao(aluno=a, ano_letivo=ano, bimestre=bimestre, componente=c, ordem=ordem.get(c, 99), valor=v,
                    importacao=imp)
             for l, a in encontrados for c, v in l.mencoes.items()
         ])
-        for _, a in encontrados:
+        livres = [a for a in por_rm.values() if a.situacao == Aluno.Situacao.ATIVO and a.turma_id == turma.pk
+                  and a.pk not in ids]
+        for l, _ in faltando:
+            PendenciaMencoes.objects.create(
+                importacao=imp, tipo=PendenciaMencoes.Tipo.RM, rm_lido=l.rm, mencoes=l.mencoes,
+                componentes_ordem=ordem, sugestao=_sugerir(l.rm, livres), pagina=l.pagina, linha=l.linha)
+        for l, a in encontrados:
+            for comp in l.ilegiveis:
+                PendenciaMencoes.objects.create(
+                    importacao=imp, tipo=PendenciaMencoes.Tipo.CELULA, rm_lido=l.rm, componente=comp,
+                    componentes_ordem=ordem, aluno=a, pagina=l.pagina, linha=l.linha)
+        for a in {a.pk: a for a in [a for _, a in encontrados] + afetados}.values():
             recalcular_risco(a)
     registrar(usuario, "importação menções", detalhe=f"{bimestre}º bim {turma} ({nome_arquivo})")
     return imp, False
+
+
+def _distancia(a: str, b: str):
+    if len(a) != len(b):
+        return 99
+    return sum(x != y for x, y in zip(a, b))
+
+
+def _sugerir(rm_lido, candidatos):
+    """Aluno da turma que ficou sem menção e cujo RM só difere em 1 dígito do lido (erro de OCR)."""
+    alvo = _rm(rm_lido)
+    achados = [a for a in candidatos if _distancia(_rm(a.rm), alvo) <= 1]
+    return achados[0] if len(achados) == 1 else None
+
+
+def associar_rm(pendencia, aluno, usuario):
+    """Grava, para o aluno escolhido, as menções lidas de uma linha cujo RM não foi reconhecido."""
+    imp = pendencia.importacao
+    with transaction.atomic():
+        Mencao.objects.filter(aluno=aluno, ano_letivo=imp.ano_letivo, bimestre=imp.bimestre).delete()
+        Mencao.objects.bulk_create([
+            Mencao(aluno=aluno, ano_letivo=imp.ano_letivo, bimestre=imp.bimestre, componente=c,
+                   ordem=pendencia.componentes_ordem.get(c, 99), valor=v, importacao=imp)
+            for c, v in pendencia.mencoes.items()])
+        pendencia.aluno = aluno
+        pendencia.resolvida_em = timezone.now()
+        pendencia.resolvida_por = usuario
+        pendencia.save()
+        imp.alunos = imp.turma.alunos.filter(mencoes__importacao=imp).distinct().count()
+        imp.save(update_fields=["alunos"])
+        recalcular_risco(aluno)
+    registrar(usuario, "menções: RM associado à mão", aluno=aluno,
+              detalhe=f"RM lido {pendencia.rm_lido} → {aluno.rm} ({imp.bimestre}º bim)")
+
+
+def lancar_mencao(pendencia, valor, usuario):
+    imp = pendencia.importacao
+    aluno = pendencia.aluno
+    with transaction.atomic():
+        Mencao.objects.update_or_create(
+            aluno=aluno, ano_letivo=imp.ano_letivo, bimestre=imp.bimestre, componente=pendencia.componente,
+            defaults={"valor": valor, "ordem": pendencia.componentes_ordem.get(pendencia.componente, 99),
+                      "importacao": imp})
+        pendencia.resolvida_em = timezone.now()
+        pendencia.resolvida_por = usuario
+        pendencia.save()
+        recalcular_risco(aluno)
+    registrar(usuario, "menções: lançamento manual", aluno=aluno,
+              detalhe=f"{pendencia.componente}={valor} ({imp.bimestre}º bim)")
+
+
+def lancar_manual(importacao, aluno, valores: dict, usuario):
+    """Lança à mão as menções de um aluno que não apareceu no PDF."""
+    ordem = {}
+    for m in Mencao.objects.filter(importacao=importacao):
+        ordem.setdefault(m.componente, m.ordem)
+    with transaction.atomic():
+        for comp, valor in valores.items():
+            Mencao.objects.update_or_create(
+                aluno=aluno, ano_letivo=importacao.ano_letivo, bimestre=importacao.bimestre, componente=comp,
+                defaults={"valor": valor, "ordem": ordem.get(comp, 99), "importacao": importacao})
+        importacao.alunos = importacao.turma.alunos.filter(mencoes__importacao=importacao).distinct().count()
+        importacao.save(update_fields=["alunos"])
+        recalcular_risco(aluno)
+    registrar(usuario, "menções: lançamento manual", aluno=aluno,
+              detalhe=f"{len(valores)} componentes ({importacao.bimestre}º bim)")
 
 
 def recalcular_risco(aluno):

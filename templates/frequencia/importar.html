@@ -24,7 +24,8 @@
     </tbody></table>
     <h2 class="h6 mt-3">Últimas importações de menções</h2>
     <table class="table table-sm small mb-0"><tbody>
-    {% for i in recentes_mencoes %}<tr><td>{{ i.importado_em|date:"d/m H:i" }}</td><td>{{ i.bimestre }}º bim {{ i.ano_letivo }}</td><td>{{ i.turma.curso.nome }} · {{ i.turma.rotulo }}</td><td class="text-end">{{ i.alunos }} alunos{% if i.rms_nao_encontrados %} <span class="text-warning" title="RMs não encontrados: {{ i.rms_nao_encontrados }}">⚠</span>{% endif %}</td></tr>
+    {% for i in recentes_mencoes %}<tr><td>{{ i.importado_em|date:"d/m H:i" }}</td><td>{{ i.bimestre }}º bim {{ i.ano_letivo }}</td><td>{{ i.turma.curso.nome }} · {{ i.turma.rotulo }}</td><td class="text-end text-nowrap">{{ i.alunos }} alunos
+      {% if i.precisa_atencao %}<a href="{% url 'detalhe_importacao_mencoes' i.pk %}" class="text-warning text-decoration-none" title="Clique para ver o que faltou">⚠ ver</a>{% else %}<a href="{% url 'detalhe_importacao_mencoes' i.pk %}" class="text-success text-decoration-none" title="Ver detalhes">✓</a>{% endif %}</td></tr>
     {% empty %}<tr><td class="text-muted">Nenhuma ainda.</td></tr>{% endfor %}
     </tbody></table>
   </div></div></div>

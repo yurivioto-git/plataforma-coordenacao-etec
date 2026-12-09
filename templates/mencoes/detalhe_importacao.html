@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titulo %}Importação de menções{% endblock %}
+{% block conteudo %}
+<nav class="small mb-2"><a href="{% url 'importar' %}">Importar</a> › menções do {{ imp.bimestre }}º bimestre</nav>
+<h1 class="h3">Menções do {{ imp.bimestre }}º bimestre · {{ imp.turma.rotulo }}</h1>
+<p class="text-muted small">Arquivo “{{ imp.arquivo_nome }}”, importado em {{ imp.importado_em|date:"d/m/Y H:i" }}. {{ imp.alunos }} alunos com menções gravadas.</p>
+
+{% if not abertas and not candidatos %}
+  <div class="alert alert-success">Tudo certo: todos os alunos ativos da turma têm menções neste bimestre e nada ficou pendente.</div>
+{% endif %}
+
+{% for p in abertas %}
+  {% if p.tipo == 'rm' %}
+  <div class="card border-warning mb-3"><div class="card-body">
+    <h2 class="h6">⚠ RM {{ p.rm_lido|default:"não lido" }} do PDF não foi encontrado na plataforma <span class="text-muted fw-normal">(página {{ p.pagina }}, linha {{ p.linha }})</span></h2>
+    <p class="small mb-2">A leitura do PDF (OCR) pode ter trocado um dígito, ou o aluno não está na turma da plataforma. Confira na linha {{ p.linha }} da página {{ p.pagina }} do PDF qual é o RM e escolha o aluno abaixo: as menções já lidas dessa linha são lançadas para ele.</p>
+    <p class="small"><strong>Menções lidas:</strong>
+      {% for comp, v in p.mencoes.items %}<span class="badge {% if v == 'I' %}text-bg-danger{% else %}text-bg-light border{% endif %}">{{ comp }}: {{ v }}</span> {% endfor %}</p>
+    {% if p.sugestao %}<p class="small text-success mb-2">Sugestão: o RM {{ p.sugestao.rm }} ({{ p.sugestao.nome }}) é parecido com {{ p.rm_lido }} e está sem menções neste bimestre.</p>{% endif %}
+    {% if pode_corrigir %}
+    <form method="post" action="{% url 'associar_rm_mencoes' p.pk %}" class="d-flex flex-wrap gap-2 align-items-center">{% csrf_token %}
+      <select name="aluno" class="form-select form-select-sm w-auto" required>
+        <option value="">Escolha o aluno…</option>
+        {% for a in candidatos %}<option value="{{ a.pk }}" {% if p.sugestao_id == a.pk %}selected{% endif %}>RM {{ a.rm }} – {{ a.nome }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary btn-sm">Lançar para este aluno</button>
+      <button class="btn btn-outline-secondary btn-sm" name="acao" value="descartar" formnovalidate onclick="return confirm('Descartar esta linha? As menções dela não serão gravadas.')">Descartar linha</button>
+    </form>{% endif %}
+  </div></div>
+  {% else %}
+  <div class="card border-warning mb-3"><div class="card-body py-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="small">⚠ <strong>{{ p.aluno.nome }}</strong> (RM {{ p.aluno.rm }}): não consegui ler a menção de <strong>{{ p.componente }}</strong> <span class="text-muted">(página {{ p.pagina }}, linha {{ p.linha }})</span></div>
+      {% if pode_corrigir %}<form method="post" action="{% url 'lancar_celula_mencoes' p.pk %}" class="d-flex gap-2">{% csrf_token %}
+        <select name="valor" class="form-select form-select-sm w-auto" required><option value="">Menção…</option>{% for v, nome in valores %}<option value="{{ v }}">{{ v }}</option>{% endfor %}</select>
+        <button class="btn btn-primary btn-sm">Salvar</button></form>{% endif %}
+    </div>
+  </div></div>
+  {% endif %}
+{% endfor %}
+
+{% if candidatos %}
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h6">Alunos ativos da turma sem menções neste bimestre ({{ candidatos|length }})</h2>
+  <p class="small text-muted">Estes alunos não apareceram no PDF (ou o RM foi lido errado, veja acima). Se o aluno realmente tem notas no PDF, lance as menções à mão.</p>
+  <div class="accordion" id="sem-mencao">
+  {% for a in candidatos %}
+    <div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#sm{{ a.pk }}">RM {{ a.rm }} – {{ a.nome }}</button></h3>
+    <div id="sm{{ a.pk }}" class="accordion-collapse collapse" data-bs-parent="#sem-mencao"><div class="accordion-body">
+      {% if pode_corrigir and componentes %}
+      <form method="post" action="{% url 'lancar_mencoes_aluno' imp.pk a.pk %}">{% csrf_token %}
+        <div class="row g-2">{% for c in componentes %}<div class="col-6 col-md-3 col-lg-2"><label class="form-label small mb-0">{{ c }}</label>
+          <select name="m{{ forloop.counter0 }}" class="form-select form-select-sm"><option value="">–</option>{% for v, nome in valores %}<option value="{{ v }}">{{ v }}</option>{% endfor %}</select></div>{% endfor %}</div>
+        <button class="btn btn-primary btn-sm mt-2">Lançar menções</button>
+        <span class="small text-muted ms-2">Deixe em “–” o que não quiser lançar.</span>
+      </form>
+      {% else %}<span class="small text-muted">Só o coordenador do curso pode lançar.</span>{% endif %}
+    </div></div></div>
+  {% endfor %}
+  </div>
+</div></div>
+{% endif %}
+
+{% if resolvidas %}
+<details class="small text-muted"><summary>{{ resolvidas|length }} pendência(s) já resolvida(s)</summary>
+  <ul class="mb-0">{% for p in resolvidas %}<li>{% if p.tipo == 'rm' %}RM lido {{ p.rm_lido }}: {% if p.descartada %}descartada{% else %}associado a {{ p.aluno.nome }} (RM {{ p.aluno.rm }}){% endif %}{% else %}{{ p.aluno.nome }} – {{ p.componente }}: lançado{% endif %} em {{ p.resolvida_em|date:"d/m H:i" }} por {{ p.resolvida_por }}</li>{% endfor %}</ul></details>
+{% endif %}
+{% endblock %}

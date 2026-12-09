@@ -73,9 +73,14 @@ class LeitorPdfTest(TestCase):
         self.assertEqual(r.alunos[2].mencoes, {})
 
 
-def leitor_falso(semestre=2, extra_rm=None):
+def leitor_falso(semestre=2, extra_rm=None, notas=None, ilegiveis=None):
     def ler(_conteudo):
-        alunos = [LinhaAluno(rm=rm, mencoes=dict(zip(COMPS, n)), resultado="CURSANDO") for rm, n in NOTAS.items()]
+        alunos = [LinhaAluno(rm=rm, mencoes=dict(zip(COMPS, n)), resultado="CURSANDO", pagina=1, linha=i + 1,
+                             ilegiveis=(ilegiveis or {}).get(rm, []))
+                  for i, (rm, n) in enumerate((notas or NOTAS).items())]
+        for l in alunos:
+            for c in l.ilegiveis:
+                l.mencoes.pop(c, None)
         if extra_rm:
             alunos.append(LinhaAluno(rm=extra_rm, mencoes={"LP": "B"}))
         return ResultadoPdf(curso=fabrica.HAB, serie=1, turma="A", ano=2027, semestre=semestre,
@@ -109,8 +114,72 @@ class MencoesTest(TestCase):
         self.assertEqual((r1.quantidade_i, r1.nivel), (4, "reprovacao"))
         self.assertEqual((r2.quantidade_i, r2.nivel, r2.lista_i), (2, "pp", ["MAT", "BD I"]))
         self.assertTrue(Alerta.objects.filter(aluno__rm="90001", tipo="mencoes", resolvido_em=None).exists())
-        _, rep = self.importar(extra_rm="99999")
+        # Com pendência aberta e sem correções feitas, reenviar o PDF relê tudo (sem duplicar).
+        imp2, rep = self.importar(extra_rm="99999")
+        self.assertFalse(rep)
+        self.assertEqual(Mencao.objects.count(), 12)
+        self.assertEqual(imp2.pendencias_abertas.count(), 1)
+        # Sem pendências, reenviar o mesmo PDF não faz nada.
+        imp3, _ = self.importar(bim=4, conteudo=b"pdf9")
+        _, rep = self.importar(bim=4, conteudo=b"pdf9")
         self.assertTrue(rep)
+
+    def test_rm_lido_errado_vira_pendencia_e_associa(self):
+        # O OCR leu 90092 no lugar de 90002: a linha vira pendência, com o aluno certo sugerido.
+        notas = {"90001": NOTAS["90001"], "90092": NOTAS["90002"]}
+        imp, _ = self.importar(notas=notas)
+        self.assertEqual(imp.alunos, 1)
+        self.assertTrue(imp.precisa_atencao)
+        p = imp.pendencias.get()
+        self.assertEqual((p.tipo, p.rm_lido, p.sugestao.rm), ("rm", "90092", "90002"))
+        self.client.force_login(self.coord)
+        r = self.client.get(reverse("importar"))
+        self.assertContains(r, "⚠ ver")
+        r = self.client.get(reverse("detalhe_importacao_mencoes", args=[imp.pk]))
+        self.assertContains(r, "RM 90092 do PDF não foi encontrado")
+        self.assertContains(r, "ALUNO FICTICIO DOIS")
+        self.assertContains(r, "Sugestão")
+        # Associa à mão: lança as menções e recalcula o risco.
+        self.client.post(reverse("associar_rm_mencoes", args=[p.pk]), {"aluno": p.sugestao.pk})
+        imp.refresh_from_db()
+        self.assertEqual(imp.alunos, 2)
+        self.assertEqual(RiscoMencoes.objects.get(aluno__rm="90002").quantidade_i, 2)
+        self.assertFalse(imp.precisa_atencao)
+        self.assertContains(self.client.get(reverse("importar")), "✓")
+
+    def test_celula_ilegivel_vira_pendencia_e_lanca(self):
+        imp, _ = self.importar(ilegiveis={"90002": ["MAT"]})
+        p = imp.pendencias.get()
+        self.assertEqual((p.tipo, p.componente, p.aluno.rm), ("celula", "MAT", "90002"))
+        self.assertEqual(RiscoMencoes.objects.get(aluno__rm="90002").quantidade_i, 1)  # só BD I
+        self.client.force_login(self.coord)
+        self.client.post(reverse("lancar_celula_mencoes", args=[p.pk]), {"valor": "I"})
+        self.assertEqual(RiscoMencoes.objects.get(aluno__rm="90002").quantidade_i, 2)
+        self.assertFalse(imp.precisa_atencao)
+
+    def test_aluno_que_nao_veio_no_pdf_lanca_a_mao_e_reenvio_reprocessa(self):
+        imp, _ = self.importar(notas={"90001": NOTAS["90001"]}, conteudo=b"pdfA")
+        self.assertEqual([a.rm for a in imp.alunos_sem_mencao], ["90002"])
+        # Reenviar o mesmo PDF (sem correções feitas) relê tudo, sem duplicar.
+        imp2, repetido = importar_pdf(b"pdfA", "x 3º bim.pdf", self.coord, 3, leitor=leitor_falso())
+        self.assertFalse(repetido)
+        self.assertEqual(imp2.alunos, 2)
+        self.assertEqual(Mencao.objects.filter(bimestre=3).count(), 12)
+        imp3, _ = self.importar(bim=4, notas={"90001": NOTAS["90001"]}, conteudo=b"pdfB")
+        self.client.force_login(self.coord)
+        aluno = imp3.alunos_sem_mencao.get()
+        r = self.client.get(reverse("detalhe_importacao_mencoes", args=[imp3.pk]))
+        self.assertContains(r, "sem menções neste bimestre")
+        dados = {f"m{i}": "I" for i in range(len(COMPS))}
+        self.client.post(reverse("lancar_mencoes_aluno", args=[imp3.pk, aluno.pk]), dados)
+        self.assertEqual(RiscoMencoes.objects.get(aluno=aluno).nivel, "reprovacao")
+        self.assertFalse(imp3.alunos_sem_mencao.exists())
+
+    def test_outro_curso_nao_ve_detalhe(self):
+        imp, _ = self.importar()
+        outro = User.objects.create_user("outro", password="y" * 12)
+        self.client.force_login(outro)
+        self.assertEqual(self.client.get(reverse("detalhe_importacao_mencoes", args=[imp.pk])).status_code, 403)
 
     def test_semestre_errado(self):
         with self.assertRaises(ImportacaoInvalida):

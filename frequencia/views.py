@@ -1,6 +1,8 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.html import format_html
 
 from buscaativa.mensagens import contatos_whatsapp, texto_padrao
 from escola.acesso import cursos_gerenciaveis
@@ -30,15 +32,17 @@ def _importar_mencoes(request, arq, bimestre, permitidos):
         messages.error(request, f"{arq.name}: {e}")
         return
     if repetido:
-        messages.info(request, f"{arq.name}: este PDF já tinha sido importado ({imp.bimestre}º bim).")
+        messages.info(request, format_html(
+            '{}: este PDF já tinha sido importado ({}º bim). <a href="{}">Ver detalhes da importação</a>.',
+            arq.name, imp.bimestre, reverse("detalhe_importacao_mencoes", args=[imp.pk])))
         return
     texto = f"{arq.name}: menções do {imp.bimestre}º bimestre de {imp.turma.rotulo} ({imp.alunos} alunos) importadas."
-    if imp.rms_nao_encontrados:
-        texto += (f" RMs do PDF que não estão na plataforma (importe a Relação de Faltas atualizada): "
-                  f"{imp.rms_nao_encontrados}.")
-    (messages.warning if imp.rms_nao_encontrados or imp.avisos else messages.success)(request, texto)
-    if imp.avisos:
-        messages.warning(request, f"{arq.name}: confira no PDF – " + " | ".join(imp.avisos.splitlines()[:5]))
+    if imp.precisa_atencao:
+        messages.warning(request, format_html(
+            '{} <strong>Algo precisa de conferência:</strong> <a href="{}">clique aqui para ver o que faltou</a>.',
+            texto, reverse("detalhe_importacao_mencoes", args=[imp.pk])))
+    else:
+        messages.success(request, texto)
 
 
 def importar_view(request):
