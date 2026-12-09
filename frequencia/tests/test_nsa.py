@@ -164,3 +164,39 @@ class TresSeriesTest(TestCase):
         r = self.client.get(reverse("painel"))
         for serie in ["1ª série", "2ª série", "3ª série"]:
             self.assertContains(r, serie)
+
+
+class ContatosFamiliaTest(TestCase):
+    def test_varios_contatos_com_whatsapp_editar_remover(self):
+        from escola.models import ContatoResponsavel, RegistroAuditoria
+        coord = User.objects.create_user("coord", password="x" * 12)
+        Curso.objects.create(nome="DS", habilitacao_nsa=fabrica.HAB).coordenadores.add(coord)
+        importar(fabrica.relacao(ALUNOS), "rel.xlsx", coord)
+        aluno = Aluno.objects.get(rm="90002")
+        self.client.force_login(coord)
+        url = reverse("contato_familia_adicionar", args=[aluno.pk])
+        self.client.post(url, {"nome": "Maria", "parentesco": "mae", "telefone": "(17) 99999-1111", "whatsapp": "on"})
+        self.client.post(url, {"nome": "José", "parentesco": "pai", "telefone": "17 98888-2222", "whatsapp": "on"})
+        self.client.post(url, {"nome": "Ana", "parentesco": "outro", "parentesco_outro": "Madrinha", "telefone": "1733334444"})
+        r = self.client.post(url, {"nome": "Sem DDD", "parentesco": "avo_f", "telefone": "9999"}, follow=True)
+        self.assertContains(r, "Informe o telefone com DDD")
+        self.assertEqual(aluno.contatos_familia.count(), 3)
+        r = self.client.get(reverse("aluno", args=[aluno.pk]))
+        self.assertContains(r, "https://wa.me/5517999991111")
+        self.assertContains(r, "https://wa.me/5517988882222")
+        self.assertNotContains(r, "wa.me/551733334444")  # sem WhatsApp marcado
+        self.assertContains(r, "Madrinha")
+        pai = ContatoResponsavel.objects.get(nome="José")
+        self.client.post(reverse("contato_familia_editar", args=[pai.pk]),
+                         {"nome": "José Silva", "parentesco": "pai", "telefone": "17 98888-3333", "whatsapp": "on"})
+        pai.refresh_from_db()
+        self.assertEqual(pai.nome, "José Silva")
+        self.client.post(reverse("contato_familia_remover", args=[pai.pk]))
+        self.assertEqual(aluno.contatos_familia.count(), 2)
+        self.assertEqual(RegistroAuditoria.objects.filter(acao__startswith="contato da família").count(), 5)
+        # outro coordenador não mexe
+        outro = User.objects.create_user("outro", password="y" * 12)
+        self.client.force_login(outro)
+        mae = ContatoResponsavel.objects.get(nome="Maria")
+        self.assertEqual(self.client.post(reverse("contato_familia_remover", args=[mae.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("alertas")).status_code, 200)

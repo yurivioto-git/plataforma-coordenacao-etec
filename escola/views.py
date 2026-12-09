@@ -7,7 +7,9 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
 from buscaativa.forms import ContatoForm
-from buscaativa.mensagens import link_email, link_whatsapp, texto_padrao
+from buscaativa.mensagens import contatos_whatsapp, link_email, texto_padrao
+
+from .contatos import ContatoResponsavelForm
 from buscaativa.models import Contato
 from frequencia.models import Alerta, FaltaDiaria
 
@@ -109,7 +111,9 @@ def aluno(request, pk):
         "dias": dias,
         "form": ContatoForm(),
         "texto": texto,
-        "whatsapp": link_whatsapp(a.telefone_responsavel, texto),
+        "familia": [dict(item, form=ContatoResponsavelForm(instance=item["contato"], auto_id=f"c{item['contato'].pk}_%s"))
+                    if item["contato"] else item for item in contatos_whatsapp(a, texto)],
+        "form_familia": ContatoResponsavelForm(),
         "email": link_email(a.email_responsavel, texto),
         "minimo": settings.ALERTA_FREQUENCIA_MINIMA,
     })

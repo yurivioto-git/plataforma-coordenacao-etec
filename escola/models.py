@@ -112,3 +112,41 @@ def registrar(usuario, acao, aluno=None, detalhe=""):
         usuario=usuario if getattr(usuario, "is_authenticated", False) else None,
         acao=acao, aluno=aluno, detalhe=detalhe[:300],
     )
+
+
+class ContatoResponsavel(models.Model):
+    """Contato da família (pai, mãe, avó...) digitado pela coordenação. Vários por aluno."""
+
+    class Parentesco(models.TextChoices):
+        MAE = "mae", "Mãe"
+        PAI = "pai", "Pai"
+        AVO_F = "avo_f", "Avó"
+        AVO_M = "avo_m", "Avô"
+        TIA = "tia", "Tia / Tio"
+        IRMAO = "irmao", "Irmã / Irmão"
+        MADRASTA = "madrasta", "Madrasta / Padrasto"
+        RESPONSAVEL = "responsavel", "Responsável legal"
+        ALUNO = "aluno", "O próprio aluno"
+        OUTRO = "outro", "Outro"
+
+    aluno = models.ForeignKey(Aluno, on_delete=models.CASCADE, related_name="contatos_familia")
+    nome = models.CharField(max_length=150)
+    parentesco = models.CharField(max_length=20, choices=Parentesco.choices, default=Parentesco.MAE)
+    parentesco_outro = models.CharField("qual?", max_length=60, blank=True)
+    telefone = models.CharField(max_length=30, help_text="Com DDD. Ex.: (17) 99999-8888")
+    whatsapp = models.BooleanField("tem WhatsApp", default=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["criado_em"]
+        verbose_name = "contato do responsável"
+        verbose_name_plural = "contatos dos responsáveis"
+
+    def __str__(self):
+        return f"{self.nome} ({self.parentesco_rotulo})"
+
+    @property
+    def parentesco_rotulo(self):
+        if self.parentesco == self.Parentesco.OUTRO and self.parentesco_outro:
+            return self.parentesco_outro
+        return self.get_parentesco_display()

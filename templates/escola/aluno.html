@@ -43,10 +43,53 @@
       <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <button type="button" class="btn btn-primary btn-sm" id="copiar-mensagem">Copiar mensagem</button>
         <span id="copiado" class="small text-success fw-semibold" style="display:none">✓ Copiada! Cole no WhatsApp.</span>
-        {% if whatsapp %}<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="{{ whatsapp }}">Abrir no WhatsApp</a>{% endif %}
         {% if email %}<a class="btn btn-outline-primary btn-sm" href="{{ email }}">Abrir e-mail</a>{% endif %}
-        {% if not whatsapp and not email %}<span class="small text-muted">Cadastre o telefone ou e-mail do responsável para gerar os links.</span>{% endif %}
       </div>
+      <h3 class="h6 mt-2">Contatos da família</h3>
+      {% for f in familia %}
+        <div class="border rounded p-2 mb-2">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="small">
+              {% if f.contato %}<strong>{{ f.contato.nome }}</strong> · {{ f.contato.parentesco_rotulo }}<br>{{ f.contato.telefone }}{% if not f.contato.whatsapp %} <span class="text-muted">(sem WhatsApp)</span>{% endif %}
+              {% else %}<strong>Telefone antigo</strong><br>{{ aluno.telefone_responsavel }}{% endif %}
+            </div>
+            <div class="d-flex gap-1">
+              {% if f.whatsapp %}<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="{{ f.whatsapp }}">WhatsApp</a>{% endif %}
+              {% if f.ligar %}<a class="btn btn-outline-secondary btn-sm" href="{{ f.ligar }}">Ligar</a>{% endif %}
+              {% if f.contato %}<button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#editar-{{ f.contato.pk }}">Editar</button>{% endif %}
+            </div>
+          </div>
+          {% if f.contato %}
+          <div class="collapse mt-2" id="editar-{{ f.contato.pk }}">
+            <form method="post" action="{% url 'contato_familia_editar' f.contato.pk %}" class="row g-2">{% csrf_token %}
+              <div class="col-12">{{ f.form.nome }}</div>
+              <div class="col-6">{{ f.form.parentesco }}</div>
+              <div class="col-6">{{ f.form.parentesco_outro }}</div>
+              <div class="col-7">{{ f.form.telefone }}</div>
+              <div class="col-5 form-check pt-1 ps-4">{{ f.form.whatsapp }} <label class="form-check-label small" for="c{{ f.contato.pk }}_whatsapp">WhatsApp</label></div>
+              <div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm">Salvar</button>
+                <button class="btn btn-outline-danger btn-sm" formaction="{% url 'contato_familia_remover' f.contato.pk %}" onclick="return confirm('Remover este contato?')">Remover</button></div>
+            </form>
+          </div>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="small text-muted">Nenhum contato cadastrado ainda.</p>
+      {% endfor %}
+      <button class="btn btn-outline-primary btn-sm mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#novo-contato">+ Adicionar contato</button>
+      <div class="collapse {% if not familia %}show{% endif %}" id="novo-contato">
+        <form method="post" action="{% url 'contato_familia_adicionar' aluno.pk %}" class="row g-2 border rounded p-2 mb-3">{% csrf_token %}
+          <div class="col-12">{{ form_familia.nome }}</div>
+          <div class="col-6">{{ form_familia.parentesco }}</div>
+          <div class="col-6">{{ form_familia.parentesco_outro }}</div>
+          <div class="col-7">{{ form_familia.telefone }}</div>
+          <div class="col-5 form-check pt-1 ps-4">{{ form_familia.whatsapp }} <label class="form-check-label small" for="id_whatsapp">WhatsApp</label></div>
+          <div class="col-12"><button class="btn btn-primary btn-sm">Salvar contato</button>
+            <span class="small text-muted ms-2">Depois clique em “+ Adicionar contato” de novo para o próximo.</span></div>
+        </form>
+      </div>
+      <hr>
+      <h3 class="h6">Registrar contato feito</h3>
       <form method="post" action="{% url 'registrar_contato' aluno.pk %}">{% csrf_token %}
         <div class="row g-2">
           <div class="col-6"><label class="form-label small">{{ form.data.label }}</label>{{ form.data }}</div>

@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
 
-from buscaativa.mensagens import link_whatsapp, texto_padrao
+from buscaativa.mensagens import contatos_whatsapp, texto_padrao
 from escola.acesso import cursos_gerenciaveis
 from escola.views import alertas_abertos
 
@@ -48,13 +48,14 @@ def importar_view(request):
 
 
 def alertas_view(request):
-    lista = alertas_abertos(request.user).order_by("-atrasado", "criado_em")
+    lista = alertas_abertos(request.user).prefetch_related("aluno__contatos_familia").order_by("-atrasado", "criado_em")
     curso = request.GET.get("curso")
     if curso:
         lista = lista.filter(aluno__turma__curso_id=curso)
     itens = []
     for alerta in lista:
         a = alerta.aluno
-        itens.append({"alerta": alerta, "aluno": a,
-                      "whatsapp": link_whatsapp(a.telefone_responsavel, texto_padrao(a, alerta))})
+        links = [c for c in contatos_whatsapp(a, texto_padrao(a, alerta)) if c["whatsapp"]]
+        itens.append({"alerta": alerta, "aluno": a, "whatsapp": links[0]["whatsapp"] if links else "",
+                      "n_contatos": len(links)})
     return render(request, "frequencia/alertas.html", {"itens": itens})

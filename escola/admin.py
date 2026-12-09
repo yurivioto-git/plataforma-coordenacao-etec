@@ -1,6 +1,11 @@
 from django.contrib import admin
 
-from .models import Aluno, Curso, RegistroAuditoria, Turma
+from .models import Aluno, ContatoResponsavel, Curso, RegistroAuditoria, Turma
+
+
+class ContatoResponsavelInline(admin.TabularInline):
+    model = ContatoResponsavel
+    extra = 0
 
 
 @admin.register(Curso)
@@ -18,10 +23,11 @@ class TurmaAdmin(admin.ModelAdmin):
 
 @admin.register(Aluno)
 class AlunoAdmin(admin.ModelAdmin):
-    list_display = ["nome", "rm", "turma", "situacao", "telefone_responsavel"]
+    list_display = ["nome", "rm", "turma", "situacao"]
     list_filter = ["turma__curso", "turma__ano", "turma", "situacao"]
     search_fields = ["nome", "rm"]
-    list_editable = ["situacao", "telefone_responsavel"]
+    list_editable = ["situacao"]
+    inlines = [ContatoResponsavelInline]
 
 
 @admin.register(RegistroAuditoria)

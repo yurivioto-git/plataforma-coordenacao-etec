@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from buscaativa.views import registrar_contato
-from escola import views as escola
+from escola import contatos, views as escola
 from escola.primeiro_acesso import primeiro_acesso
 from frequencia import views as frequencia
 
@@ -14,6 +14,9 @@ urlpatterns = [
     path("turmas/<int:pk>/", escola.turma, name="turma"),
     path("alunos/<int:pk>/", escola.aluno, name="aluno"),
     path("alunos/<int:aluno_id>/contato/", registrar_contato, name="registrar_contato"),
+    path("alunos/<int:aluno_id>/familia/", contatos.adicionar, name="contato_familia_adicionar"),
+    path("familia/<int:pk>/editar/", contatos.editar, name="contato_familia_editar"),
+    path("familia/<int:pk>/remover/", contatos.remover, name="contato_familia_remover"),
     path("alertas/", frequencia.alertas_view, name="alertas"),
     path("importar/", frequencia.importar_view, name="importar"),
     path("primeiro-acesso/", primeiro_acesso, name="primeiro_acesso"),
