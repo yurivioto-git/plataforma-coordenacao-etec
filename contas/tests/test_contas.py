@@ -225,21 +225,33 @@ class CursoCompartilhadoTest(TestCase):
         return c.post(reverse("importar"), {"arquivos": SimpleUploadedFile("r.xlsx", fabrica.relacao(ALUNOS, serie=serie, hab=hab))},
                       follow=True)
 
-    def test_outro_coordenador_e_vinculado_ao_curso_existente(self):
+    def test_mesma_habilitacao_de_outro_coordenador_nao_e_vinculada(self):
         self.enviar(self.maria)
         r = self.enviar(self.joao, serie="2 SERIE")
-        self.assertNotContains(r, "não coordena")
+        self.assertContains(r, "não é seu")
         curso = Curso.objects.get()
-        self.assertEqual(curso.coordenadores.count(), 2)
-        log = self.RA.objects.filter(acao="vinculado ao curso").get()
-        self.assertIn("compartilhado com", log.detalhe)
+        self.assertEqual(list(curso.coordenadores.values_list("username", flat=True)), ["maria.silva"])
+        self.assertEqual(curso.turmas.count(), 1)
+
+    def test_nome_parecido_com_sufixo_de_outro_coordenador_vira_curso_separado(self):
+        """Caso real do vazamento: “… - AMS” (Maria) e “…” (João) NÃO podem ser unidos."""
+        self.enviar(self.maria, hab=HAB + " - AMS")
+        r = self.enviar(self.joao, hab=HAB)
+        self.assertNotContains(r, "não é seu")
+        self.assertEqual(Curso.objects.count(), 2)
+        dele = User.objects.get(username="joao").cursos_coordenados.get()
+        self.assertEqual(dele.habilitacao_nsa, HAB)
+        self.assertEqual(dele.turmas.count(), 1)
+        da_maria = User.objects.get(username="maria.silva").cursos_coordenados.get()
+        self.assertEqual(da_maria.apelidos_nsa, "")          # a grafia dele não foi para o curso dela
+        turma_maria = da_maria.turmas.get()
+        self.assertIn(self.joao.get(reverse("turma", args=[turma_maria.pk])).status_code, (403, 404))
 
     def test_um_coordenador_varios_cursos(self):
         self.enviar(self.maria)
         self.enviar(self.maria, hab="INFORMÁTICA - MTEC")
         self.assertEqual(Curso.objects.count(), 2)
         self.assertEqual(User.objects.get(username="maria.silva").cursos_coordenados.count(), 2)
-        self.assertEqual(self.RA.objects.filter(acao="vinculado ao curso").count(), 0)  # criou: sem “vínculo” extra
 
     def test_nao_aprovado_continua_sem_importar(self):
         comum = User.objects.create_user("comum", "c@cps.sp.gov.br", SENHA)

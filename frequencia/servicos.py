@@ -6,7 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from escola.models import Aluno, Curso, Turma, mesma_habilitacao, registrar
+from escola.models import Aluno, Curso, Turma, mesma_habilitacao, mesma_habilitacao_com_sufixo, registrar
 
 from . import nsa
 from .models import Alerta, FaltaDiaria, FrequenciaComponente, FrequenciaResumo, Importacao
@@ -21,33 +21,31 @@ class CursoNaoCadastrado(Exception):
         self.habilitacao = habilitacao
 
 
+MSG_CURSO_ALHEIO = ("O curso “{curso}” já está cadastrado e não é seu. Por segurança a plataforma não junta cursos "
+                    "automaticamente: peça ao administrador para vinculá-lo a você ou para separar as turmas.")
+
+
 def _hash(conteudo: bytes) -> str:
     return hashlib.sha256(conteudo).hexdigest()
 
 
-def achar_curso(habilitacao: str):
+def achar_curso(habilitacao: str, usuario=None):
+    """1) igualdade exata com qualquer curso (ou grafia cadastrada); 2) tolerância de sufixo APENAS entre os cursos
+    que o próprio usuário coordena. Nunca junta cursos de coordenadores diferentes."""
     for curso in Curso.objects.all():
         if any(mesma_habilitacao(habilitacao, g) for g in curso.grafias()):
-            curso.adicionar_grafia(habilitacao)
             return curso
+    if usuario is not None and getattr(usuario, "is_authenticated", False):
+        for curso in Curso.objects.filter(coordenadores=usuario):
+            if any(mesma_habilitacao_com_sufixo(habilitacao, g) for g in curso.grafias()):
+                curso.adicionar_grafia(habilitacao)
+                registrar(usuario, "grafia de curso adicionada", detalhe=f"{curso.nome}: {habilitacao}")
+                return curso
     return None
 
 
-def vincular_coordenador(usuario, curso):
-    """Coordenador aprovado importando um curso: vincula-o (cria o vínculo se faltar) e deixa rastro na auditoria."""
-    if usuario is None or not getattr(usuario, "is_authenticated", False) or usuario.is_superuser:
-        return
-    if curso.coordenadores.filter(pk=usuario.pk).exists():
-        return
-    outros = ", ".join(u.get_full_name() or u.username for u in curso.coordenadores.all()) or "ninguém"
-    curso.coordenadores.add(usuario)
-    registrar(usuario, "vinculado ao curso",
-              detalhe=(f"{usuario.username} → {curso.nome}"
-                       + (f" (curso já existente, compartilhado com: {outros})" if outros != "ninguém" else " (curso sem coordenador)")))
-
-
 def _curso(habilitacao: str, usuario, criar: bool) -> Curso:
-    curso = achar_curso(habilitacao)
+    curso = achar_curso(habilitacao, usuario)
     if curso:
         return curso
     if not criar:
@@ -59,8 +57,7 @@ def _curso(habilitacao: str, usuario, criar: bool) -> Curso:
 
 
 @transaction.atomic
-def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos=None, criar_curso=False,
-             vincular=False):
+def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos=None, criar_curso=False):
     """Importa um arquivo. Retorna (Importacao, já_importado: bool).
 
     cursos_permitidos: queryset de cursos em que o usuário pode importar (None = todos).
@@ -68,10 +65,8 @@ def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos
     rel = nsa.ler(conteudo)
     cab = rel.cabecalho
     curso = _curso(cab.habilitacao, usuario, criar_curso)
-    if vincular:
-        vincular_coordenador(usuario, curso)
     if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
-        raise PermissionError(f"Você não coordena o curso {curso}.")
+        raise PermissionError(MSG_CURSO_ALHEIO.format(curso=curso))
     turma, _ = Turma.objects.get_or_create(curso=curso, ano=cab.ano, serie=cab.serie, nome=cab.turma)
     letivo = (cab.periodo_fim or cab.periodo_inicio or timezone.localdate()).year
     if turma.ano_letivo is None or letivo > turma.ano_letivo:

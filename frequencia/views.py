@@ -21,12 +21,6 @@ from mencoes.servicos import ImportacaoInvalida, bimestre_do_nome, conferir_resu
 TAMANHO_MAXIMO = 25 * 1024 * 1024
 
 
-def _limite(request, permitidos):
-    """Coordenador aprovado importa qualquer curso (o NSA só exporta os que ele coordena) e é vinculado a ele."""
-    amplo = request.user.is_superuser or pode_criar_curso(request.user)
-    return (None if amplo else permitidos), (amplo and not request.user.is_superuser)
-
-
 def _importar_mencoes(request, arq, bimestre, permitidos, conteudo=None, lista=False):
     if lista:
         try:
@@ -44,7 +38,7 @@ def _importar_mencoes(request, arq, bimestre, permitidos, conteudo=None, lista=F
         conteudo = conteudo if conteudo is not None else arq.read()
         imp, repetido = importar_pdf(
             conteudo, arq.name, request.user, bim,
-            cursos_permitidos=_limite(request, permitidos)[0], vincular=_limite(request, permitidos)[1],
+            cursos_permitidos=None if request.user.is_superuser else permitidos,
             leitor=(lambda c: leitor_lista.ler(c)[0]) if lista else leitor_pdf.ler)
     except (ImportacaoInvalida, PdfIlegivel, CursoNaoCadastrado, PermissionError) as e:
         messages.error(request, f"{arq.name}: {e}")
@@ -69,8 +63,8 @@ def _importar_mencoes(request, arq, bimestre, permitidos, conteudo=None, lista=F
 
 def _importar_resumo(request, arq, conteudo, permitidos):
     try:
-        limite, vinc = _limite(request, permitidos)
-        afetados = importar_resumo(conteudo, arq.name, request.user, cursos_permitidos=limite, vincular=vinc)
+        afetados = importar_resumo(conteudo, arq.name, request.user,
+                                   cursos_permitidos=None if request.user.is_superuser else permitidos)
     except (resumo_nsa.FormatoInvalido, ImportacaoInvalida, CursoNaoCadastrado, PermissionError) as e:
         messages.error(request, f"{arq.name}: {e}")
         return
@@ -117,8 +111,7 @@ def importar_view(request):
                 try:
                     imp, repetido = importar(
                         conteudo, arq.name, request.user,
-                        cursos_permitidos=_limite(request, permitidos)[0], criar_curso=criar,
-                        vincular=_limite(request, permitidos)[1],
+                        cursos_permitidos=None if request.user.is_superuser else permitidos, criar_curso=criar,
                     )
                 except (nsa.FormatoInvalido, CursoNaoCadastrado, PermissionError) as e:
                     messages.error(request, f"{arq.name}: {e}")

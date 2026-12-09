@@ -36,7 +36,13 @@ class Curso(models.Model):
 
 
 def mesma_habilitacao(a: str, b: str) -> bool:
-    """Considera a mesma habilitação quando uma grafia é a outra com sufixo (ex.: “... - AMS” e “... - AMS - ANP”)."""
+    """Igualdade EXATA (sem diferença de caixa ou espaços). Cursos de nome parecido são cursos distintos:
+    juntar grafias é decisão do administrador (campo “outras grafias”) ou do próprio coordenador, nos cursos dele."""
+    return " ".join(a.upper().split()) == " ".join(b.upper().split())
+
+
+def mesma_habilitacao_com_sufixo(a: str, b: str) -> bool:
+    """Tolerância de sufixo (“... - AMS” e “... - AMS - ANP”). Só vale dentro dos cursos do próprio coordenador."""
     a, b = " ".join(a.upper().split()), " ".join(b.upper().split())
     return a == b or a.startswith(b + " -") or b.startswith(a + " -")
 

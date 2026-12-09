@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from escola.models import Aluno, Turma, registrar
 from frequencia.models import Alerta
-from frequencia.servicos import CursoNaoCadastrado, achar_curso, vincular_coordenador
+from frequencia.servicos import CursoNaoCadastrado, MSG_CURSO_ALHEIO, achar_curso
 
 from . import leitor_pdf
 from .models import LIMITE_REPROVACAO, ImportacaoMencoes, Mencao, PendenciaMencoes, RiscoMencoes
@@ -28,7 +28,7 @@ def _rm(x: str) -> str:
 
 
 def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cursos_permitidos=None,
-                 vincular=False, leitor=leitor_pdf.ler):
+                 leitor=leitor_pdf.ler):
     """Devolve (importação, repetido). Levanta ImportacaoInvalida / CursoNaoCadastrado / PermissionError."""
     h = hashlib.sha256(conteudo).hexdigest()
     anterior = ImportacaoMencoes.objects.filter(arquivo_hash=h, bimestre=bimestre).first()
@@ -49,13 +49,11 @@ def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cur
             f"o PDF é do {lido.semestre}º semestre, que não tem o {bimestre}º bimestre. Confira o bimestre escolhido.")
     if not lido.curso:
         raise ImportacaoInvalida("não consegui ler o curso no cabeçalho do PDF.")
-    curso = achar_curso(lido.curso)
+    curso = achar_curso(lido.curso, usuario)
     if curso is None:
         raise CursoNaoCadastrado(lido.curso)
     if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
-        raise PermissionError(f"Você não coordena o curso {curso}.")
-    if vincular:
-        vincular_coordenador(usuario, curso)
+        raise PermissionError(MSG_CURSO_ALHEIO.format(curso=curso))
 
     alunos_curso = Aluno.objects.filter(turma__curso=curso).select_related("turma")
     if lido.ano:
@@ -224,7 +222,7 @@ def _alerta(aluno, risco):
         aberto.save(update_fields=["resolvido_em", "resolvido_automaticamente", "atualizado_em"])
 
 
-def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitidos=None, vincular=False):
+def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitidos=None):
     """Importa o “Menções entregues” (totais por componente). Devolve a lista de (turma, ano, bimestre) afetados."""
     from . import resumo as rs
     from .models import ResumoMencoes
@@ -233,13 +231,11 @@ def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitid
     afetados, ordem = [], {}
     with transaction.atomic():
         for l in linhas:
-            curso = achar_curso(l.curso)
+            curso = achar_curso(l.curso, usuario)
             if curso is None:
                 raise CursoNaoCadastrado(l.curso)
             if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
-                raise PermissionError(f"Você não coordena o curso {curso}.")
-            if vincular:
-                vincular_coordenador(usuario, curso)
+                raise PermissionError(MSG_CURSO_ALHEIO.format(curso=curso))
             turma = (Turma.objects.filter(curso=curso, serie__iexact=l.serie, nome__iexact=l.turma)
                      .order_by("-ano_letivo", "-ano").first())
             if turma is None:
