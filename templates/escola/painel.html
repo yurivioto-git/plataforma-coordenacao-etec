@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% load humanize %}
 {% block titulo %}Painel{% endblock %}
 {% block conteudo %}
+{% include "contas/_aviso_pendentes.html" %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h3 mb-0">Painel de indicadores</h1>
   {% if pode_importar %}<a class="btn btn-outline-primary btn-sm" href="{% url 'importar' %}">Importar faltas ou menções</a>{% endif %}

@@ -1,0 +1,8 @@
+{% if user.is_superuser and n_cadastros_pendentes or user.is_superuser and n_senhas_pedidas %}
+<div class="alert alert-warning d-flex justify-content-between align-items-center" style="margin:0 0 1rem">
+  <span><strong>Atenção:</strong>
+    {% if n_cadastros_pendentes %}{{ n_cadastros_pendentes }} cadastro{{ n_cadastros_pendentes|pluralize }} aguardando aprovação.{% endif %}
+    {% if n_senhas_pedidas %}{{ n_senhas_pedidas }} pedido{{ n_senhas_pedidas|pluralize }} de nova senha.{% endif %}</span>
+  <a class="btn btn-sm btn-warning" href="{% url 'gestao_usuarios' %}" style="padding:.3rem .8rem">Aprovar / gerenciar usuários</a>
+</div>
+{% endif %}

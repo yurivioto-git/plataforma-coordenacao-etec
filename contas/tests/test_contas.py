@@ -194,3 +194,14 @@ class SenhaTest(TestCase):
         r = Client().get(link, follow=True)  # token já usado
         self.assertContains(r, "inválido")
         self.assertNotContains(adm.get(reverse("gestao_usuarios")), nova)
+
+
+class AvisoPendentesTest(TestCase):
+    def test_aviso_no_painel_e_no_admin(self):
+        admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+        cadastrar()
+        c = Client(); c.force_login(admin)
+        for url in (reverse("painel"), reverse("admin:index"), reverse("admin:auth_user_changelist")):
+            r = c.get(url)
+            self.assertContains(r, "aguardando aprovação", msg_prefix=url)
+            self.assertContains(r, reverse("gestao_usuarios"), msg_prefix=url)
