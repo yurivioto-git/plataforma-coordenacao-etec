@@ -82,3 +82,44 @@ class ListaTest(TestCase):
         self.enviar(planilha(linhas), "rpt.xlsx")
         r = self.c.get(reverse("conferencia_mencoes", args=[self.turma.pk, 3]))
         self.assertContains(r, "Tudo bate")
+
+
+class EsperadosTest(TestCase):
+    """Alunos que entram/saem durante o ano não geram ⚠ em bimestres antigos."""
+
+    def setUp(self):
+        from datetime import date
+        self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+        Curso.objects.create(nome="DS", habilitacao_nsa=fabrica.HAB)
+        self.turma = importar(fabrica.relacao(ALUNOS), "r.xlsx", self.admin)[0].turma
+        self.c = Client(); self.c.force_login(self.admin)
+        self.date = date
+
+    def enviar(self, conteudo):
+        return self.c.post(reverse("importar"), {"arquivos": SimpleUploadedFile("Lista.xlsx", conteudo)}, follow=True)
+
+    def test_bimestre_antigo_sem_aluno_novo_nao_alerta(self):
+        from mencoes.models import ImportacaoMencoes
+        nov = {k: v for k, v in NOTAS.items() if k != "90003"}   # aluno 90003 entrou depois do 1º bim
+        self.enviar(lista(nov, bim=1))
+        imp1 = ImportacaoMencoes.objects.get(bimestre=1)
+        self.assertTrue(imp1.precisa_atencao)                      # último bimestre importado: ainda é alerta
+        self.enviar(lista(NOTAS, bim=3))
+        self.assertTrue(ImportacaoMencoes.objects.get(bimestre=1).precisa_atencao)   # matriculado em jan: é falha real
+        Aluno.objects.filter(rm="90003").update(data_matricula=self.date(2027, 6, 1))  # entrou depois do 1º bim
+        self.assertFalse(ImportacaoMencoes.objects.get(bimestre=1).precisa_atencao)
+        self.assertEqual([a.rm for a in imp1.sem_mencao_esperados], ["90003"])
+
+    def test_rm_de_aluno_que_saiu_e_esperado_e_conferida_some_o_aviso(self):
+        from mencoes.models import ImportacaoMencoes
+        self.enviar(lista({**NOTAS, "55555": ["B"] * 5}, bim=1))
+        imp1 = ImportacaoMencoes.objects.get(bimestre=1)
+        self.assertTrue(imp1.precisa_atencao)
+        self.c.post(reverse("marcar_conferida_mencoes", args=[imp1.pk]))
+        imp1.refresh_from_db()
+        self.assertFalse(imp1.precisa_atencao)
+        r = self.c.get(reverse("detalhe_importacao_mencoes", args=[imp1.pk]))
+        self.assertContains(r, "conferida por")
+        self.c.post(reverse("marcar_conferida_mencoes", args=[imp1.pk]), {"acao": "reabrir"})
+        imp1.refresh_from_db()
+        self.assertTrue(imp1.precisa_atencao)

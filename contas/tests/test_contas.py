@@ -147,11 +147,12 @@ class PrimeiraImportacaoTest(TestCase):
         self.assertEqual(Curso.objects.get().turmas.count(), 2)
 
     def test_isolamento_entre_coordenadores(self):
+        """Sem vínculo, o coordenador não enxerga turmas de outro curso (404)."""
         self.enviar(self.maria)
-        r = self.enviar(self.joao)  # mesmo curso, de outro coordenador
-        self.assertContains(r, "não coordena")
         turma = Curso.objects.get().turmas.get()
-        self.assertIn(self.joao.get(reverse("turma", args=[turma.pk])).status_code, (403, 404))
+        outro = User.objects.create_user("outro", "o@cps.sp.gov.br", SENHA)
+        c = Client(); c.force_login(outro)
+        self.assertIn(c.get(reverse("turma", args=[turma.pk])).status_code, (403, 404))
         self.assertEqual(self.maria.get(reverse("turma", args=[turma.pk])).status_code, 200)
 
     def test_usuario_sem_permissao_nao_importa(self):
@@ -205,3 +206,42 @@ class AvisoPendentesTest(TestCase):
             r = c.get(url)
             self.assertContains(r, "aguardando aprovação", msg_prefix=url)
             self.assertContains(r, reverse("gestao_usuarios"), msg_prefix=url)
+
+
+class CursoCompartilhadoTest(TestCase):
+    def setUp(self):
+        from escola.models import RegistroAuditoria
+        self.RA = RegistroAuditoria
+        self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+        for dados in (DADOS, {**DADOS, "nome": "João Souza", "email": "joao@cps.sp.gov.br", "usuario": "joao"}):
+            cadastrar(**dados)
+        adm = Client(); adm.force_login(self.admin)
+        for u in User.objects.exclude(pk=self.admin.pk):
+            adm.post(reverse("aprovar_usuario", args=[u.pk]), {"pode_criar_curso": "on"})
+        self.maria = Client(); self.maria.login(username="maria.silva", password=SENHA)
+        self.joao = Client(); self.joao.login(username="joao", password=SENHA)
+
+    def enviar(self, c, serie="1 SERIE", hab=HAB):
+        return c.post(reverse("importar"), {"arquivos": SimpleUploadedFile("r.xlsx", fabrica.relacao(ALUNOS, serie=serie, hab=hab))},
+                      follow=True)
+
+    def test_outro_coordenador_e_vinculado_ao_curso_existente(self):
+        self.enviar(self.maria)
+        r = self.enviar(self.joao, serie="2 SERIE")
+        self.assertNotContains(r, "não coordena")
+        curso = Curso.objects.get()
+        self.assertEqual(curso.coordenadores.count(), 2)
+        log = self.RA.objects.filter(acao="vinculado ao curso").get()
+        self.assertIn("compartilhado com", log.detalhe)
+
+    def test_um_coordenador_varios_cursos(self):
+        self.enviar(self.maria)
+        self.enviar(self.maria, hab="INFORMÁTICA - MTEC")
+        self.assertEqual(Curso.objects.count(), 2)
+        self.assertEqual(User.objects.get(username="maria.silva").cursos_coordenados.count(), 2)
+        self.assertEqual(self.RA.objects.filter(acao="vinculado ao curso").count(), 0)  # criou: sem “vínculo” extra
+
+    def test_nao_aprovado_continua_sem_importar(self):
+        comum = User.objects.create_user("comum", "c@cps.sp.gov.br", SENHA)
+        c = Client(); c.force_login(comum)
+        self.assertEqual(c.get(reverse("importar")).status_code, 403)

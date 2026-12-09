@@ -5,8 +5,22 @@
 <h1 class="h3">Menções do {{ imp.bimestre }}º bimestre · {{ imp.turma.rotulo }}</h1>
 <p class="text-muted small">Arquivo “{{ imp.arquivo_nome }}”, importado em {{ imp.importado_em|date:"d/m/Y H:i" }}. {{ imp.alunos }} alunos com menções gravadas. <a href="{% url 'conferencia_mencoes' imp.turma_id imp.bimestre %}">Conferir com o relatório “Menções entregues” do NSA</a>.</p>
 
-{% if not abertas and not candidatos %}
-  <div class="alert alert-success">Tudo certo: todos os alunos ativos da turma têm menções neste bimestre e nada ficou pendente.</div>
+{% if imp.conferida_em %}
+  <div class="alert alert-success d-flex justify-content-between align-items-center">Marcada como conferida por {{ imp.conferida_por|default:"—" }} em {{ imp.conferida_em|date:"d/m/Y H:i" }}.
+    {% if pode_corrigir %}<form method="post" action="{% url 'marcar_conferida_mencoes' imp.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="acao" value="reabrir">Reabrir</button></form>{% endif %}</div>
+{% elif not abertas and not candidatos %}
+  <div class="alert alert-success">Tudo certo: nenhuma leitura com erro e nenhum aluno ativo ficou sem menções neste bimestre.</div>
+{% elif pode_corrigir %}
+  <form method="post" action="{% url 'marcar_conferida_mencoes' imp.pk %}" class="mb-3">{% csrf_token %}
+    <button class="btn btn-sm btn-outline-success" onclick="return confirm('Marcar como conferida? O ⚠ some desta importação.')">Está tudo certo, ignorar os avisos</button></form>
+{% endif %}
+
+{% if esperadas or esperados %}
+<div class="alert alert-secondary small">
+  <strong>Normal ao longo do ano (não é erro):</strong> durante o ano alunos são transferidos, desistem ou entram depois.
+  {% if esperadas %}<br>{{ esperadas|length }} RM(s) do PDF não estão mais na turma (provável aluno que saiu): {% for p in esperadas %}{{ p.rm_lido|default:"?" }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
+  {% if esperados %}<br>{{ esperados|length }} aluno(s) ativo(s) hoje sem menções neste bimestre (provavelmente não estavam matriculados): {% for a in esperados %}{{ a.nome }} (RM {{ a.rm }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
+</div>
 {% endif %}
 
 {% for p in abertas %}

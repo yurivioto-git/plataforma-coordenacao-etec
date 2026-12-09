@@ -33,6 +33,19 @@ def achar_curso(habilitacao: str):
     return None
 
 
+def vincular_coordenador(usuario, curso):
+    """Coordenador aprovado importando um curso: vincula-o (cria o vínculo se faltar) e deixa rastro na auditoria."""
+    if usuario is None or not getattr(usuario, "is_authenticated", False) or usuario.is_superuser:
+        return
+    if curso.coordenadores.filter(pk=usuario.pk).exists():
+        return
+    outros = ", ".join(u.get_full_name() or u.username for u in curso.coordenadores.all()) or "ninguém"
+    curso.coordenadores.add(usuario)
+    registrar(usuario, "vinculado ao curso",
+              detalhe=(f"{usuario.username} → {curso.nome}"
+                       + (f" (curso já existente, compartilhado com: {outros})" if outros != "ninguém" else " (curso sem coordenador)")))
+
+
 def _curso(habilitacao: str, usuario, criar: bool) -> Curso:
     curso = achar_curso(habilitacao)
     if curso:
@@ -46,7 +59,8 @@ def _curso(habilitacao: str, usuario, criar: bool) -> Curso:
 
 
 @transaction.atomic
-def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos=None, criar_curso=False):
+def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos=None, criar_curso=False,
+             vincular=False):
     """Importa um arquivo. Retorna (Importacao, já_importado: bool).
 
     cursos_permitidos: queryset de cursos em que o usuário pode importar (None = todos).
@@ -54,6 +68,8 @@ def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos
     rel = nsa.ler(conteudo)
     cab = rel.cabecalho
     curso = _curso(cab.habilitacao, usuario, criar_curso)
+    if vincular:
+        vincular_coordenador(usuario, curso)
     if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
         raise PermissionError(f"Você não coordena o curso {curso}.")
     turma, _ = Turma.objects.get_or_create(curso=curso, ano=cab.ano, serie=cab.serie, nome=cab.turma)

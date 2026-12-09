@@ -23,6 +23,7 @@ urlpatterns = [
     path("familia/<int:pk>/remover/", contatos.remover, name="contato_familia_remover"),
     path("turmas/<int:pk>/planilha-mencoes.xlsx", mencoes.planilha_turma, name="planilha_mencoes"),
     path("importar/mencoes/<int:pk>/", mencoes.detalhe_importacao, name="detalhe_importacao_mencoes"),
+    path("importar/mencoes/<int:pk>/conferida/", mencoes.marcar_conferida, name="marcar_conferida_mencoes"),
     path("importar/mencoes/<int:pk>/aluno/<int:aluno_id>/", mencoes.lancar_aluno, name="lancar_mencoes_aluno"),
     path("pendencias-mencoes/<int:pk>/associar/", mencoes.associar_rm, name="associar_rm_mencoes"),
     path("pendencias-mencoes/<int:pk>/lancar/", mencoes.lancar_celula, name="lancar_celula_mencoes"),

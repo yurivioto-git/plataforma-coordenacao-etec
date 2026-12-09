@@ -113,7 +113,8 @@ def _importacao(request, pk, gerenciar=False):
 
 def detalhe_importacao(request, pk):
     imp = _importacao(request, pk)
-    candidatos = list(imp.alunos_sem_mencao)
+    candidatos = imp.sem_mencao_reais
+    esperados = imp.sem_mencao_esperados
     componentes = []
     for m in imp.mencoes.order_by("ordem"):
         if m.componente not in componentes:
@@ -122,7 +123,9 @@ def detalhe_importacao(request, pk):
     registrar(request.user, "consulta importação de menções", detalhe=str(imp))
     return render(request, "mencoes/detalhe_importacao.html", {
         "imp": imp,
-        "abertas": [p for p in pendencias if not p.resolvida_em],
+        "abertas": [p for p in pendencias if not p.resolvida_em and not imp.pendencia_esperada(p)],
+        "esperadas": [p for p in pendencias if not p.resolvida_em and imp.pendencia_esperada(p)],
+        "esperados": esperados,
         "resolvidas": [p for p in pendencias if p.resolvida_em],
         "candidatos": candidatos,
         "componentes": componentes,
@@ -185,3 +188,19 @@ def conferencia(request, pk, bimestre):
     registrar(request.user, "consulta conferência de menções", detalhe=f"{turma} {bimestre}º bim")
     return render(request, "mencoes/conferencia.html", {"turma": turma, "bimestre": bimestre, "comp": comp,
                                                          "tem_pdf": tem_pdf})
+
+
+@require_POST
+def marcar_conferida(request, pk):
+    """“Está tudo certo / ignorar”: tira o ⚠ de uma importação (ou o devolve com acao=reabrir)."""
+    from django.utils import timezone
+    imp = _importacao(request, pk, gerenciar=True)
+    if request.POST.get("acao") == "reabrir":
+        imp.conferida_em = imp.conferida_por = None
+    else:
+        imp.conferida_em, imp.conferida_por = timezone.now(), request.user
+    imp.save(update_fields=["conferida_em", "conferida_por"])
+    registrar(request.user, "menções: conferência " + ("reaberta" if not imp.conferida_em else "marcada como ok"),
+              detalhe=str(imp))
+    messages.success(request, "Conferência marcada como ok." if imp.conferida_em else "Conferência reaberta.")
+    return redirect("detalhe_importacao_mencoes", pk=imp.pk)

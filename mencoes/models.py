@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.conf import settings
 from django.db import models
 
@@ -17,6 +19,9 @@ class ImportacaoMencoes(models.Model):
     alunos = models.PositiveIntegerField(default=0)
     rms_nao_encontrados = models.TextField(blank=True)
     avisos = models.TextField(blank=True)
+    conferida_em = models.DateTimeField(null=True, blank=True, help_text="“Está tudo certo / ignorar”: some o ⚠.")
+    conferida_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name="+")
 
     class Meta:
         ordering = ["-importado_em"]
@@ -31,15 +36,48 @@ class ImportacaoMencoes(models.Model):
         return self.pendencias.filter(resolvida_em__isnull=True)
 
     @property
+    def e_historica(self):
+        """Há um bimestre mais novo importado para a turma: alunos que entram, saem ou são transferidos
+        durante o ano fazem diferença entre a lista de hoje e a daquele bimestre (isso é normal)."""
+        return ImportacaoMencoes.objects.filter(turma=self.turma, ano_letivo=self.ano_letivo,
+                                                bimestre__gt=self.bimestre).exists()
+
+    FIM_BIMESTRE = {1: (4, 30), 2: (7, 15), 3: (9, 30), 4: (12, 20)}  # aproximado, só para “entrou depois”
+
+    def _esperado_sem_mencao(self, aluno):
+        if aluno.data_matricula:
+            mes, dia = self.FIM_BIMESTRE.get(self.bimestre, (12, 31))
+            return aluno.data_matricula > date(self.ano_letivo, mes, dia)
+        return self.e_historica
+
+    @property
     def alunos_sem_mencao(self):
-        """Alunos ativos da turma que ficaram sem nenhuma menção neste bimestre."""
+        """Alunos ativos da turma que ficaram sem nenhuma menção neste bimestre (todos)."""
         com = Mencao.objects.filter(ano_letivo=self.ano_letivo, bimestre=self.bimestre,
                                     aluno__turma=self.turma).values("aluno_id")
         return (self.turma.alunos.filter(situacao=Aluno.Situacao.ATIVO).exclude(pk__in=com).order_by("nome"))
 
     @property
+    def sem_mencao_reais(self):
+        return [a for a in self.alunos_sem_mencao if not self._esperado_sem_mencao(a)]
+
+    @property
+    def sem_mencao_esperados(self):
+        return [a for a in self.alunos_sem_mencao if self._esperado_sem_mencao(a)]
+
+    def pendencia_esperada(self, p):
+        """RM do PDF que não está na turma, sem nenhum RM parecido, num bimestre antigo: aluno que saiu."""
+        return p.tipo == PendenciaMencoes.Tipo.RM and p.sugestao_id is None and self.e_historica
+
+    @property
+    def pendencias_reais(self):
+        return [p for p in self.pendencias_abertas if not self.pendencia_esperada(p)]
+
+    @property
     def precisa_atencao(self):
-        return self.pendencias_abertas.exists() or self.alunos_sem_mencao.exists()
+        if self.conferida_em:
+            return False
+        return bool(self.pendencias_reais) or bool(self.sem_mencao_reais)
 
 
 class PendenciaMencoes(models.Model):

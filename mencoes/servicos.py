@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from escola.models import Aluno, Turma, registrar
 from frequencia.models import Alerta
-from frequencia.servicos import CursoNaoCadastrado, achar_curso
+from frequencia.servicos import CursoNaoCadastrado, achar_curso, vincular_coordenador
 
 from . import leitor_pdf
 from .models import LIMITE_REPROVACAO, ImportacaoMencoes, Mencao, PendenciaMencoes, RiscoMencoes
@@ -28,7 +28,7 @@ def _rm(x: str) -> str:
 
 
 def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cursos_permitidos=None,
-                 leitor=leitor_pdf.ler):
+                 vincular=False, leitor=leitor_pdf.ler):
     """Devolve (importação, repetido). Levanta ImportacaoInvalida / CursoNaoCadastrado / PermissionError."""
     h = hashlib.sha256(conteudo).hexdigest()
     anterior = ImportacaoMencoes.objects.filter(arquivo_hash=h, bimestre=bimestre).first()
@@ -54,6 +54,8 @@ def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cur
         raise CursoNaoCadastrado(lido.curso)
     if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
         raise PermissionError(f"Você não coordena o curso {curso}.")
+    if vincular:
+        vincular_coordenador(usuario, curso)
 
     alunos_curso = Aluno.objects.filter(turma__curso=curso).select_related("turma")
     if lido.ano:
@@ -222,7 +224,7 @@ def _alerta(aluno, risco):
         aberto.save(update_fields=["resolvido_em", "resolvido_automaticamente", "atualizado_em"])
 
 
-def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitidos=None):
+def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitidos=None, vincular=False):
     """Importa o “Menções entregues” (totais por componente). Devolve a lista de (turma, ano, bimestre) afetados."""
     from . import resumo as rs
     from .models import ResumoMencoes
@@ -236,6 +238,8 @@ def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitid
                 raise CursoNaoCadastrado(l.curso)
             if cursos_permitidos is not None and not cursos_permitidos.filter(pk=curso.pk).exists():
                 raise PermissionError(f"Você não coordena o curso {curso}.")
+            if vincular:
+                vincular_coordenador(usuario, curso)
             turma = (Turma.objects.filter(curso=curso, serie__iexact=l.serie, nome__iexact=l.turma)
                      .order_by("-ano_letivo", "-ano").first())
             if turma is None:
