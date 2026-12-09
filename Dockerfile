@@ -2,6 +2,9 @@
 FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORTA=8000 DB_PATH=/app/dados/coordenacao.sqlite3
 WORKDIR /app
+# OCR do PDF de Resultados (menções), que o NSA gera como imagem escaneada.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por \
+    && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .

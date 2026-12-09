@@ -77,6 +77,7 @@ class Alerta(models.Model):
     class Tipo(models.TextChoices):
         FREQUENCIA = "frequencia", "Frequência abaixo do mínimo"
         CONSECUTIVAS = "consecutivas", "Dias seguidos de ausência"
+        MENCOES = "mencoes", "Menções I (risco de PP ou reprovação)"
 
     aluno = models.ForeignKey(Aluno, on_delete=models.CASCADE, related_name="alertas")
     tipo = models.CharField(max_length=20, choices=Tipo.choices)

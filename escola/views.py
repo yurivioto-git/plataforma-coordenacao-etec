@@ -2,7 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.db.models import Avg, Count, Exists, OuterRef, Q
+from django.db.models import Avg, Count, Exists, Max, OuterRef, Q, Sum
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
@@ -12,6 +12,8 @@ from buscaativa.mensagens import contatos_whatsapp, link_email, texto_padrao
 from .contatos import ContatoResponsavelForm
 from buscaativa.models import Contato
 from frequencia.models import Alerta, FaltaDiaria
+from mencoes.models import RiscoMencoes
+from mencoes.views import tabela_aluno
 
 from .acesso import alunos_visiveis, cursos_gerenciaveis, cursos_visiveis, turmas_visiveis
 from .models import Aluno, registrar
@@ -49,8 +51,15 @@ def painel(request):
                 media=Avg("alunos__frequencia__percentual", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
                 abaixo=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO,
                                                 alunos__frequencia__percentual__lt=minimo)),
+                pp=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO,
+                                            alunos__risco_mencoes__nivel=RiscoMencoes.Nivel.PP)),
+                reprovacao=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO,
+                                                    alunos__risco_mencoes__nivel=RiscoMencoes.Nivel.REPROVACAO)),
+                bim_mencoes=Max("alunos__risco_mencoes__bimestre"),
             )
         )
+        riscos = RiscoMencoes.objects.filter(aluno__in=ativos, ano_letivo=ano)
+        bim = riscos.aggregate(b=Max("bimestre"))["b"]
         cursos.append({
             "curso": curso,
             "ano": ano,
@@ -63,6 +72,12 @@ def painel(request):
             "alertas": abertos.filter(aluno__turma__curso=curso).count(),
             "atrasados": abertos.filter(aluno__turma__curso=curso, atrasado=True).count(),
             "turmas": turmas,
+            "mencoes_bim": bim,
+            "avaliados": riscos.count(),
+            "com_i": riscos.exclude(nivel=RiscoMencoes.Nivel.OK).count(),
+            "pp": riscos.filter(nivel=RiscoMencoes.Nivel.PP).count(),
+            "reprovacao": riscos.filter(nivel=RiscoMencoes.Nivel.REPROVACAO).count(),
+            "total_i": riscos.aggregate(t=Sum("quantidade_i"))["t"] or 0,
         })
     return render(request, "escola/painel.html", {
         "cursos": cursos, "minimo": minimo, "pode_importar": cursos_gerenciaveis(request.user).exists(),
@@ -72,7 +87,7 @@ def painel(request):
 def turma(request, pk):
     t = get_object_or_404(turmas_visiveis(request.user).select_related("curso"), pk=pk)
     alunos = (
-        t.alunos.select_related("frequencia")
+        t.alunos.select_related("frequencia", "risco_mencoes")
         .annotate(alertas_abertos=Count("alertas", filter=Q(alertas__resolvido_em__isnull=True)))
         .order_by("situacao", "frequencia__percentual", "nome")
     )
@@ -88,6 +103,7 @@ def turma(request, pk):
     return render(request, "escola/turma.html", {
         "turma": t, "alunos": alunos, "faixas": faixas, "minimo": settings.ALERTA_FREQUENCIA_MINIMA,
         "ultima": t.importacoes.first(),
+        "ultima_mencoes": t.importacoes_mencoes.order_by("-ano_letivo", "-bimestre").first(),
     })
 
 
@@ -95,6 +111,7 @@ def aluno(request, pk):
     a = get_object_or_404(alunos_visiveis(request.user).select_related("turma__curso"), pk=pk)
     alerta = a.alertas.filter(resolvido_em__isnull=True).order_by("criado_em").first()
     texto = texto_padrao(a, alerta)
+    risco = getattr(a, "risco_mencoes", None)
     ultimos = FaltaDiaria.objects.filter(aluno=a).order_by("-data").values_list("data", flat=True).distinct()[:20]
     dias = []
     for d in sorted(set(ultimos), reverse=True)[:15]:
@@ -116,4 +133,6 @@ def aluno(request, pk):
         "form_familia": ContatoResponsavelForm(),
         "email": link_email(a.email_responsavel, texto),
         "minimo": settings.ALERTA_FREQUENCIA_MINIMA,
+        "risco": risco,
+        "mencoes": tabela_aluno(a),
     })

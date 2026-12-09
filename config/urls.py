@@ -5,6 +5,7 @@ from buscaativa.views import registrar_contato
 from escola import contatos, views as escola
 from escola.primeiro_acesso import primeiro_acesso
 from frequencia import views as frequencia
+from mencoes import views as mencoes
 
 admin.site.site_header = "Plataforma da Coordenação – Administração"
 admin.site.site_title = "Coordenação"
@@ -17,6 +18,7 @@ urlpatterns = [
     path("alunos/<int:aluno_id>/familia/", contatos.adicionar, name="contato_familia_adicionar"),
     path("familia/<int:pk>/editar/", contatos.editar, name="contato_familia_editar"),
     path("familia/<int:pk>/remover/", contatos.remover, name="contato_familia_remover"),
+    path("turmas/<int:pk>/planilha-mencoes.xlsx", mencoes.planilha_turma, name="planilha_mencoes"),
     path("alertas/", frequencia.alertas_view, name="alertas"),
     path("importar/", frequencia.importar_view, name="importar"),
     path("primeiro-acesso/", primeiro_acesso, name="primeiro_acesso"),

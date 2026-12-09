@@ -12,10 +12,24 @@
 <div class="row g-3">
   <div class="col-lg-7">
     <div class="row g-3 mb-3">
-      <div class="col-4"><div class="card kpi"><div class="card-body"><div class="rotulo">Frequência</div><div class="valor {% if freq.percentual < minimo %}text-danger{% endif %}">{% if freq %}{{ freq.percentual }}%{% else %}–{% endif %}</div></div></div></div>
-      <div class="col-4"><div class="card kpi"><div class="card-body"><div class="rotulo">Faltas / aulas</div><div class="valor">{% if freq %}{{ freq.faltas }}<small class="text-muted fs-6">/{{ freq.aulas }}</small>{% else %}–{% endif %}</div></div></div></div>
-      <div class="col-4"><div class="card kpi"><div class="card-body"><div class="rotulo">Dias seguidos ausente</div><div class="valor">{{ freq.faltas_consecutivas|default_if_none:"–" }}</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card kpi"><div class="card-body"><div class="rotulo">Frequência</div><div class="valor {% if freq.percentual < minimo %}text-danger{% endif %}">{% if freq %}{{ freq.percentual }}%{% else %}–{% endif %}</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card kpi"><div class="card-body"><div class="rotulo">Faltas / aulas</div><div class="valor">{% if freq %}{{ freq.faltas }}<small class="text-muted fs-6">/{{ freq.aulas }}</small>{% else %}–{% endif %}</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card kpi"><div class="card-body"><div class="rotulo">Dias seguidos ausente</div><div class="valor">{{ freq.faltas_consecutivas|default_if_none:"–" }}</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card kpi {% if risco.nivel == 'reprovacao' %}border-danger{% elif risco.nivel == 'pp' %}border-warning{% endif %}"><div class="card-body"><div class="rotulo">Menções I{% if risco %} ({{ risco.bimestre }}º bim){% endif %}</div>
+        <div class="valor {% if risco.nivel == 'reprovacao' %}text-danger{% elif risco.nivel == 'pp' %}text-warning{% endif %}">{% if risco %}{{ risco.quantidade_i }}{% else %}–{% endif %}</div>
+        {% if risco.nivel == 'reprovacao' %}<span class="badge text-bg-danger">Risco de reprovação</span>{% elif risco.nivel == 'pp' %}<span class="badge text-bg-warning">Risco de PP</span>{% endif %}
+      </div></div></div>
     </div>
+    {% if mencoes %}
+    <div class="card mb-3"><div class="card-body">
+      <h2 class="h6">Menções {{ mencoes.ano }}</h2>
+      <div class="table-responsive"><table class="table table-sm mb-0 tabela-compacta text-center"><thead><tr><th class="text-start">Componente</th>{% for b in mencoes.bimestres %}<th>{{ b }}º bim</th>{% endfor %}</tr></thead><tbody>
+      {% for l in mencoes.linhas %}<tr><td class="text-start">{{ l.componente }}</td>{% for v in l.valores %}<td class="{% if v == 'I' %}table-danger fw-bold{% elif v == 'R' %}table-warning{% endif %}">{{ v|default:"–" }}</td>{% endfor %}</tr>{% endfor %}
+      <tr class="fw-semibold"><td class="text-start">Total de I</td>{% for n in mencoes.total_i %}<td class="{% if n >= 4 %}text-danger{% elif n %}text-warning{% endif %}">{{ n }}</td>{% endfor %}</tr>
+      </tbody></table></div>
+      <p class="small text-muted mb-0 mt-2">Até 3 componentes com I no fim do ano: passa com Progressão Parcial. 4 ou mais: reprovação.</p>
+    </div></div>
+    {% endif %}
     {% if dias %}
     <div class="card mb-3"><div class="card-body">
       <h2 class="h6">Últimos dias letivos</h2>
@@ -39,7 +53,7 @@
       <h2 class="h6">Busca Ativa</h2>
       {% for al in alertas %}{% if al.aberto %}<div class="alert alert-danger py-2 small mb-2"><strong>{{ al.get_tipo_display }}</strong>: {{ al.detalhe }} (desde {{ al.criado_em|date:"d/m H:i" }})</div>{% endif %}{% endfor %}
       <p class="small text-muted mb-1">Mensagem sugerida (revise antes de enviar):</p>
-      <textarea id="mensagem" class="form-control form-control-sm mb-2" rows="5">{{ texto }}</textarea>
+      <textarea id="mensagem" class="form-control form-control-sm mb-2" rows="9">{{ texto }}</textarea>
       <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <button type="button" class="btn btn-primary btn-sm" id="copiar-mensagem">Copiar mensagem</button>
         <span id="copiado" class="small text-success fw-semibold" style="display:none">✓ Copiada! Cole no WhatsApp.</span>

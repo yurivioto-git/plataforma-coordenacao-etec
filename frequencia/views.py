@@ -10,8 +10,35 @@ from . import nsa
 from .forms import ImportarForm
 from .models import Importacao
 from .servicos import CursoNaoCadastrado, importar
+from mencoes.leitor_pdf import PdfIlegivel
+from mencoes.models import ImportacaoMencoes
+from mencoes.servicos import ImportacaoInvalida, bimestre_do_nome, importar_pdf
 
-TAMANHO_MAXIMO = 15 * 1024 * 1024
+TAMANHO_MAXIMO = 25 * 1024 * 1024
+
+
+def _importar_mencoes(request, arq, bimestre, permitidos):
+    bim = bimestre or bimestre_do_nome(arq.name)
+    if not bim:
+        messages.error(request, f"{arq.name}: não deu para saber o bimestre pelo nome do arquivo. "
+                                "Escolha o bimestre na lista e envie de novo.")
+        return
+    try:
+        imp, repetido = importar_pdf(arq.read(), arq.name, request.user, bim,
+                                     cursos_permitidos=None if request.user.is_superuser else permitidos)
+    except (ImportacaoInvalida, PdfIlegivel, CursoNaoCadastrado, PermissionError) as e:
+        messages.error(request, f"{arq.name}: {e}")
+        return
+    if repetido:
+        messages.info(request, f"{arq.name}: este PDF já tinha sido importado ({imp.bimestre}º bim).")
+        return
+    texto = f"{arq.name}: menções do {imp.bimestre}º bimestre de {imp.turma.rotulo} ({imp.alunos} alunos) importadas."
+    if imp.rms_nao_encontrados:
+        texto += (f" RMs do PDF que não estão na plataforma (importe a Relação de Faltas atualizada): "
+                  f"{imp.rms_nao_encontrados}.")
+    (messages.warning if imp.rms_nao_encontrados or imp.avisos else messages.success)(request, texto)
+    if imp.avisos:
+        messages.warning(request, f"{arq.name}: confira no PDF – " + " | ".join(imp.avisos.splitlines()[:5]))
 
 
 def importar_view(request):
@@ -24,6 +51,9 @@ def importar_view(request):
             for arq in form.cleaned_data["arquivos"]:
                 if arq.size > TAMANHO_MAXIMO:
                     messages.error(request, f"{arq.name}: arquivo grande demais.")
+                    continue
+                if arq.name.lower().endswith(".pdf"):
+                    _importar_mencoes(request, arq, form.cleaned_data.get("bimestre"), permitidos)
                     continue
                 try:
                     imp, repetido = importar(
@@ -44,18 +74,58 @@ def importar_view(request):
     else:
         form = ImportarForm()
     recentes = Importacao.objects.filter(turma__curso__in=permitidos).select_related("turma__curso", "importado_por")[:20]
-    return render(request, "frequencia/importar.html", {"form": form, "recentes": recentes})
+    recentes_mencoes = (ImportacaoMencoes.objects.filter(turma__curso__in=permitidos)
+                        .select_related("turma__curso")[:20])
+    return render(request, "frequencia/importar.html",
+                  {"form": form, "recentes": recentes, "recentes_mencoes": recentes_mencoes})
+
+
+PESO_RISCO = {"reprovacao": 2, "pp": 1}
 
 
 def alertas_view(request):
-    lista = alertas_abertos(request.user).prefetch_related("aluno__contatos_familia").order_by("-atrasado", "criado_em")
+    """Uma linha por aluno, juntando faltas e menções, para decidir e contatar a família de uma vez."""
+    lista = (alertas_abertos(request.user)
+             .select_related("aluno__risco_mencoes")
+             .prefetch_related("aluno__contatos_familia", "aluno__alertas")
+             .order_by("criado_em"))
     curso = request.GET.get("curso")
     if curso:
         lista = lista.filter(aluno__turma__curso_id=curso)
-    itens = []
+    filtro = request.GET.get("filtro", "")
+    por_aluno = {}
     for alerta in lista:
-        a = alerta.aluno
-        links = [c for c in contatos_whatsapp(a, texto_padrao(a, alerta)) if c["whatsapp"]]
-        itens.append({"alerta": alerta, "aluno": a, "whatsapp": links[0]["whatsapp"] if links else "",
-                      "n_contatos": len(links)})
-    return render(request, "frequencia/alertas.html", {"itens": itens})
+        item = por_aluno.setdefault(alerta.aluno_id, {"aluno": alerta.aluno, "alertas": []})
+        item["alertas"].append(alerta)
+    itens = []
+    for item in por_aluno.values():
+        a = item["aluno"]
+        tipos = {al.tipo for al in item["alertas"]}
+        risco = getattr(a, "risco_mencoes", None) if hasattr(a, "risco_mencoes") else None
+        freq = getattr(a, "frequencia", None)
+        nivel = risco.nivel if risco and "mencoes" in tipos else ""
+        if filtro == "faltas" and not tipos & {"frequencia", "consecutivas"}:
+            continue
+        if filtro == "mencoes" and "mencoes" not in tipos:
+            continue
+        if filtro == "reprovacao" and nivel != "reprovacao":
+            continue
+        links = [c for c in contatos_whatsapp(a, texto_padrao(a)) if c["whatsapp"]]
+        atrasado = any(al.atrasado for al in item["alertas"])
+        feito = all(al.tem_contato for al in item["alertas"])
+        faltas = bool(tipos & {"frequencia", "consecutivas"})
+        prioridade = (PESO_RISCO.get(nivel, 0) + (2 if freq and freq.percentual < 75 else 1 if faltas else 0)
+                      + (1 if faltas and nivel else 0))
+        itens.append({"aluno": a, "alertas": item["alertas"], "freq": freq, "risco": risco if nivel else None,
+                      "nivel": nivel, "faltas": faltas, "atrasado": atrasado, "feito": feito,
+                      "desde": min(al.criado_em for al in item["alertas"]), "prioridade": prioridade,
+                      "whatsapp": links[0]["whatsapp"] if links else "", "n_contatos": len(links)})
+    itens.sort(key=lambda i: (-i["prioridade"], not i["atrasado"],
+                              -(i["risco"].quantidade_i if i["risco"] else 0),
+                              i["freq"].percentual if i["freq"] else 100))
+    return render(request, "frequencia/alertas.html", {
+        "itens": itens, "filtro": filtro, "curso": curso or "",
+        "n_reprovacao": sum(1 for i in itens if i["nivel"] == "reprovacao"),
+        "n_pp": sum(1 for i in itens if i["nivel"] == "pp"),
+        "n_faltas": sum(1 for i in itens if i["faltas"]),
+    })

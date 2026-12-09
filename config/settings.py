@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "escola",
     "frequencia",
     "buscaativa",
+    "mencoes",
 ]
 
 MIDDLEWARE = [
