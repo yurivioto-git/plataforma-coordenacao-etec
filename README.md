@@ -20,6 +20,14 @@ e já preparado para **vários cursos**: cada coordenador só vê o próprio cur
 - **Painel** por curso: permanência (meta 92%), frequência média, alunos abaixo do mínimo,
   alertas abertos/atrasados e tabela por turma; página da turma com gráfico de distribuição;
   página do aluno com últimos dias letivos, frequência por componente e histórico de contatos.
+- **Menções (Meta 2)**: fontes aceitas na tela Importar NSA, todas reconhecidas pelo cabeçalho:
+  *Lista de Menções* (`.xlsx`, por aluno, fonte principal, sem OCR), PDF “RESULTADO FINAL” (leitura por OCR,
+  alternativa) e *Menções entregues* (`rptMencoesEntregues.xlsx`, só totais por componente, usado para conferir).
+  Risco de Progressão Parcial (1–3 I) e reprovação (4+ I), junto com as faltas nos alertas, no painel e na mensagem
+  às famílias. Relatório da turma em Excel, PDF e “ver na tela” (RM por padrão). Importações de bimestres antigos
+  não alertam por aluno que saiu/entrou depois; “Está tudo certo” marca a conferência.
+- **Vários coordenadores**: cadastro com aprovação do administrador, importação cria/vincula o curso (ver abaixo).
+
 - **Perfis**: coordenador (importa e gerencia o curso), leitor (direção/OE: vê e registra
   Busca Ativa), administrador (todos os cursos). Login obrigatório em todas as páginas,
   sessão expira, **registro de auditoria** de quem consultou cada aluno.
