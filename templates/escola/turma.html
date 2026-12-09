@@ -8,9 +8,16 @@
     {% if ultima %}Faltas: {{ ultima.get_tipo_display }}, importada em {{ ultima.importado_em|date:"d/m/Y H:i" }}{% if ultima.periodo_fim %} (dados até {{ ultima.periodo_fim|date:"d/m/Y" }}){% endif %}.<br>{% endif %}
     {% if ultima_mencoes %}Menções: {{ ultima_mencoes.bimestre }}º bimestre de {{ ultima_mencoes.ano_letivo }}.{% else %}Menções: nenhum PDF de Resultados importado ainda.{% endif %}
   </div>
-  {% if ultima_mencoes %}<div class="d-flex gap-2">
-    <a class="btn btn-sm btn-primary" href="{% url 'planilha_mencoes' turma.pk %}" title="Para apresentar a pais e professores: sem nomes (LGPD)">Planilha de acompanhamento (só RM)</a>
-    <a class="btn btn-sm btn-outline-secondary" href="{% url 'planilha_mencoes' turma.pk %}?nomes=1" title="Uso interno da coordenação">Com nomes</a>
+  {% if ultima_mencoes %}<div class="text-end">
+    <div class="d-flex flex-wrap gap-2 justify-content-end">
+      <a class="btn btn-sm btn-primary" href="{% url 'apresentacao_mencoes' turma.pk %}" title="Para projetar na reunião de pais e professores (só RM)">Ver na tela</a>
+      <a class="btn btn-sm btn-outline-primary" href="{% url 'planilha_mencoes' turma.pk %}" title="Planilha com dados e gráficos por disciplina (só RM)">Baixar Excel</a>
+      <a class="btn btn-sm btn-outline-primary" href="{% url 'relatorio_mencoes' turma.pk %}" title="Relatório em PDF (só RM)">Baixar PDF</a>
+    </div>
+    <div class="small text-muted mt-1">Relatório só com RM (LGPD). Uso interno, com nomes:
+      <a href="{% url 'apresentacao_mencoes' turma.pk %}?nomes=1">tela</a> ·
+      <a href="{% url 'planilha_mencoes' turma.pk %}?nomes=1">Excel</a> ·
+      <a href="{% url 'relatorio_mencoes' turma.pk %}?nomes=1">PDF</a></div>
   </div>{% endif %}
 </div>
 <div class="row g-3">

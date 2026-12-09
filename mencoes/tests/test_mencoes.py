@@ -208,6 +208,38 @@ class MencoesTest(TestCase):
         self.assertEqual(r.context["cursos"][0]["reprovacao"], 1)
         self.assertEqual(r.context["cursos"][0]["pp"], 1)
 
+    def test_relatorios_excel_pdf_e_tela(self):
+        import zipfile
+        self.importar(bim=3)
+        self.importar(bim=4, conteudo=b"pdf2")
+        turma = RiscoMencoes.objects.first().aluno.turma
+        self.client.force_login(self.coord)
+        # Excel: resumo + abas por bimestre, com gráficos por disciplina.
+        r = self.client.get(reverse("planilha_mencoes", args=[turma.pk]))
+        graficos = [n for n in zipfile.ZipFile(BytesIO(r.content)).namelist() if n.startswith("xl/charts/chart")]
+        self.assertGreaterEqual(len(graficos), 8)  # 2 no resumo + 3 por bimestre
+        wb = openpyxl.load_workbook(BytesIO(r.content))
+        ws = wb["3º Bimestre"]
+        linhas = {str(row[0]): row for row in ws.iter_rows(values_only=True) if row[0]}
+        self.assertEqual(linhas["Total de I por Disciplina"][1:7], (1, 2, 1, 1, 0, 1))
+        self.assertIn("Total de MB por Disciplina", linhas)
+        # PDF
+        r = self.client.get(reverse("relatorio_mencoes", args=[turma.pk]))
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertIn("pdf", r["Content-Type"])
+        # Tela de apresentação: só RM por padrão
+        r = self.client.get(reverse("apresentacao_mencoes", args=[turma.pk]))
+        self.assertContains(r, "Total de I por disciplina")
+        self.assertContains(r, "90001")
+        self.assertNotContains(r, "FICTICIA")
+        r = self.client.get(reverse("apresentacao_mencoes", args=[turma.pk]) + "?nomes=1&bim=3")
+        self.assertContains(r, "ALUNA FICTICIA UM")
+        self.assertContains(r, "não projete em reunião com pais")
+        outro = User.objects.create_user("outro2", password="y" * 12)
+        self.client.force_login(outro)
+        for nome in ("apresentacao_mencoes", "relatorio_mencoes", "planilha_mencoes"):
+            self.assertEqual(self.client.get(reverse(nome, args=[turma.pk])).status_code, 404)
+
     def test_planilha_sem_nomes(self):
         self.importar(bim=3)
         self.importar(bim=4, conteudo=b"pdf2")

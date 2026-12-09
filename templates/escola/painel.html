@@ -52,7 +52,7 @@
       <td class="text-end {% if t.abaixo %}freq-baixa{% endif %}">{{ t.abaixo }}</td>
       <td class="text-end">{% if t.bim_mencoes %}{{ t.pp }}{% else %}–{% endif %}</td>
       <td class="text-end {% if t.reprovacao %}freq-baixa{% endif %}">{% if t.bim_mencoes %}{{ t.reprovacao }}{% else %}–{% endif %}</td>
-      <td class="text-end">{% if t.bim_mencoes %}<a class="small" href="{% url 'planilha_mencoes' t.pk %}" title="Planilha de acompanhamento só com RM">Planilha</a>{% endif %}</td></tr>
+      <td class="text-end">{% if t.bim_mencoes %}<a class="small" href="{% url 'apresentacao_mencoes' t.pk %}" title="Relatório de menções para reunião (só RM)">Relatório</a>{% endif %}</td></tr>
     {% endfor %}
     </tbody></table></div></div>
   <p class="small text-muted mt-2 mb-0">Menções: situação pelo bimestre mais recente importado (até 3 componentes com I no fim do ano = Progressão Parcial; 4 ou mais = reprovação). Metas 3 (cumprimento curricular/NSA) e 4 (mundo do trabalho) entram nas próximas fases.</p>

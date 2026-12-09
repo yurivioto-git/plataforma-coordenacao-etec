@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block titulo %}Menções · {{ turma.rotulo }}{% endblock %}
+{% block conteudo %}
+<style>
+  .apres { font-size: 1.05rem; }
+  .apres .kpi .valor { font-size: 2.8rem; }
+  .cel { font-weight: 600; text-align: center; min-width: 2.4rem; }
+  .tabela-apres td.cel-I, .tabela-apres tr.cel-I > td { background-color: #F8D7DA !important; color: #9C0006 !important; box-shadow: none !important; }
+  .tabela-apres td.cel-R, .tabela-apres tr.cel-R > td { background-color: #FFF3CD !important; box-shadow: none !important; }
+  .tabela-apres td.cel-B, .tabela-apres tr.cel-B > td { background-color: #D1E7DD !important; box-shadow: none !important; }
+  .tabela-apres td.cel-MB, .tabela-apres tr.cel-MB > td { background-color: #A3CFBB !important; box-shadow: none !important; }
+  .tabela-apres td.situacao { white-space: nowrap; }
+  .tabela-apres .sit-pp { color: #9c6500; } .tabela-apres .sit-rep { color: #b02a37; }
+  .tabela-apres th { position: sticky; top: 0; background: #d3d3d3; text-align: center; z-index: 1; }
+  .tabela-apres td, .tabela-apres th { padding: .25rem .5rem; }
+  @media print { .no-print, nav.navbar { display: none !important; } .card { break-inside: avoid; } }
+  :fullscreen, :fullscreen body { background: #fff; }
+</style>
+<div class="apres">
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3 no-print">
+  <div>
+    <nav class="small mb-1"><a href="{% url 'turma' turma.pk %}">← {{ turma.rotulo }}</a></nav>
+    <h1 class="h3 mb-0">Acompanhamento de menções</h1>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-primary btn-sm" href="{% url 'planilha_mencoes' turma.pk %}{% if com_nomes %}?nomes=1{% endif %}">Baixar Excel</a>
+    <a class="btn btn-primary btn-sm" href="{% url 'relatorio_mencoes' turma.pk %}{% if com_nomes %}?nomes=1{% endif %}">Baixar PDF</a>
+    <button class="btn btn-outline-secondary btn-sm" type="button" id="tela-cheia">Tela cheia</button>
+    {% if com_nomes %}<a class="btn btn-outline-danger btn-sm" href="?{% if b %}bim={{ b.numero }}{% endif %}">Ocultar nomes</a>
+    {% else %}<a class="btn btn-outline-secondary btn-sm" href="?nomes=1{% if b %}&bim={{ b.numero }}{% endif %}" title="Só para uso interno da coordenação">Mostrar nomes (uso interno)</a>{% endif %}
+  </div>
+</div>
+<h2 class="h4">{{ rel.titulo }}</h2>
+{% if com_nomes %}<div class="alert alert-danger py-1 small no-print">Esta tela mostra nomes de alunos: não projete em reunião com pais.</div>{% endif %}
+
+{% if not b %}
+  <div class="alert alert-info">Nenhuma menção importada para esta turma ainda. Importe o PDF de Resultados em <a href="{% url 'importar' %}">Importar</a>.</div>
+{% else %}
+<ul class="nav nav-pills mb-3 no-print">
+  {% for x in rel.bimestres %}<li class="nav-item"><a class="nav-link {% if x.numero == b.numero %}active{% endif %}" href="?bim={{ x.numero }}{% if com_nomes %}&nomes=1{% endif %}">{{ x.numero }}º bimestre</a></li>{% endfor %}
+</ul>
+<h3 class="h5 d-none d-print-block">{{ b.numero }}º bimestre</h3>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Alunos avaliados</div><div class="valor">{{ b.kpis.avaliados }}</div><div class="small text-muted">{{ b.kpis.ativos }} matriculados (ativos)</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Sem nenhum I</div><div class="valor text-success">{{ b.kpis.sem_i }}</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi h-100 border-warning"><div class="card-body"><div class="rotulo">1 a 3 I · risco de PP</div><div class="valor text-warning">{{ b.kpis.pp }}</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi h-100 border-danger"><div class="card-body"><div class="rotulo">4 ou mais I · risco de reprovação</div><div class="valor text-danger">{{ b.kpis.reprovacao }}</div></div></div></div>
+  <div class="col-12 col-lg"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Total de I na turma</div><div class="valor">{{ b.kpis.total_i }}</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body"><h4 class="h6">Total de I por disciplina</h4><canvas id="g-total-i" height="230"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body"><h4 class="h6">Menções por disciplina</h4><canvas id="g-mencoes" height="230"></canvas></div></div></div>
+  <div class="col-lg-4"><div class="card h-100"><div class="card-body"><h4 class="h6">Alunos por quantidade de I</h4><canvas id="g-dist" height="230"></canvas></div></div></div>
+  {% if rel.bimestres|length > 1 %}
+  <div class="col-lg-8"><div class="card h-100"><div class="card-body"><h4 class="h6">Alunos em risco, bimestre a bimestre</h4><canvas id="g-evo" height="150"></canvas></div></div></div>
+  <div class="col-12"><div class="card"><div class="card-body"><h4 class="h6">Total de I por disciplina em cada bimestre</h4><canvas id="g-evo-disc" height="110"></canvas></div></div></div>
+  {% endif %}
+</div>
+
+<div class="card mb-3"><div class="card-body p-2">
+  <h4 class="h6 px-2 pt-2">Menções de cada aluno <span class="text-muted fw-normal">({{ b.numero }}º bimestre{% if not com_nomes %} · identificados só pelo RM{% endif %})</span></h4>
+  <div class="table-responsive"><table class="table table-sm table-bordered mb-0 tabela-apres align-middle">
+    <thead><tr><th>RM</th>{% if com_nomes %}<th>Nome</th>{% endif %}{% for c in b.componentes %}<th>{{ c }}</th>{% endfor %}<th>Total de I</th><th>FREQ %</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for l in b.linhas %}
+      <tr><td class="fw-semibold">{{ l.rm }}</td>{% if com_nomes %}<td>{{ l.nome }}</td>{% endif %}
+        {% for v in l.valores %}<td class="cel cel-{{ v }}">{{ v }}</td>{% endfor %}
+        <td class="text-center fw-bold {% if l.nivel == 'reprovacao' %}text-danger{% endif %}">{{ l.total_i }}</td>
+        <td class="text-center {% if l.freq is not None and l.freq < 75 %}text-danger fw-bold{% endif %}">{% if l.freq is None %}–{% else %}{{ l.freq|floatformat:2 }}{% endif %}</td>
+        <td class="text-center situacao {% if l.nivel == 'reprovacao' %}sit-rep fw-bold{% elif l.nivel == 'pp' %}sit-pp fw-bold{% endif %}">{{ l.situacao }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="cel-I fw-bold"><td colspan="{% if com_nomes %}2{% else %}1{% endif %}">Total de I</td>{% for q in b.contagem.I %}<td class="text-center">{{ q }}</td>{% endfor %}<td colspan="3"></td></tr>
+      <tr class="cel-R fw-bold"><td colspan="{% if com_nomes %}2{% else %}1{% endif %}">Total de R</td>{% for q in b.contagem.R %}<td class="text-center">{{ q }}</td>{% endfor %}<td colspan="3"></td></tr>
+      <tr class="cel-B fw-bold"><td colspan="{% if com_nomes %}2{% else %}1{% endif %}">Total de B</td>{% for q in b.contagem.B %}<td class="text-center">{{ q }}</td>{% endfor %}<td colspan="3"></td></tr>
+      <tr class="cel-MB fw-bold"><td colspan="{% if com_nomes %}2{% else %}1{% endif %}">Total de MB</td>{% for q in b.contagem.MB %}<td class="text-center">{{ q }}</td>{% endfor %}<td colspan="3"></td></tr>
+    </tfoot>
+  </table></div>
+  {% if b.transferidos %}<p class="small text-muted px-2 pt-2 mb-0">Transferências / inativos: {{ b.transferidos|join:", " }}</p>{% endif %}
+</div></div>
+<p class="small text-muted">{{ regra }}</p>
+{% endif %}
+</div>
+{{ graficos|json_script:"dados-graficos" }}
+{% endblock %}
+{% block scripts %}
+{% if b %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+const d = JSON.parse(document.getElementById('dados-graficos').textContent);
+// Escreve o valor em cima de cada barra (como nos gráficos da planilha manual).
+const rotulos = {id: 'rotulos', afterDatasetsDraw(chart) {
+  const {ctx} = chart; ctx.save(); ctx.font = '600 12px sans-serif'; ctx.fillStyle = '#222'; ctx.textAlign = 'center';
+  chart.data.datasets.forEach((ds, i) => { if (ds.semRotulo) return; chart.getDatasetMeta(i).data.forEach((bar, j) => {
+    const v = ds.data[j]; if (v !== null && v !== undefined) ctx.fillText(v, bar.x, bar.y - 4); }); });
+  ctx.restore(); }};
+const base = (extra = {}) => Object.assign({responsive: true, layout: {padding: {top: 18}},
+  plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, ticks: {precision: 0}}}}, extra);
+new Chart('g-total-i', {type: 'bar', plugins: [rotulos], options: base(),
+  data: {labels: d.componentes, datasets: [{data: d.contagem.I, backgroundColor: d.cores.I}]}});
+const nomes = {I: 'I (insatisfatório)', R: 'R (regular)', B: 'B (bom)', MB: 'MB (muito bom)'};
+new Chart('g-mencoes', {type: 'bar', plugins: [rotulos], options: base({plugins: {legend: {display: true, position: 'bottom'}}}),
+  data: {labels: d.componentes, datasets: ['I', 'R', 'B', 'MB'].map(v => ({label: nomes[v], data: d.contagem[v], backgroundColor: d.cores[v]}))}});
+new Chart('g-dist', {type: 'bar', plugins: [rotulos], options: base(),
+  data: {labels: d.distribuicao.rotulos, datasets: [{data: d.distribuicao.valores,
+    backgroundColor: ['#2e7d4f', '#8ecae6', '#f4a259', '#e07a5f', '#d62828']}]}});
+if (document.getElementById('g-evo')) {
+  new Chart('g-evo', {type: 'bar', plugins: [rotulos], options: base({plugins: {legend: {display: true, position: 'bottom'}}}),
+    data: {labels: d.evolucao.rotulos, datasets: [
+      {label: '1 a 3 I (risco de PP)', data: d.evolucao.pp, backgroundColor: '#f4a259'},
+      {label: '4 ou mais I (risco de reprovação)', data: d.evolucao.reprovacao, backgroundColor: '#d62828'}]}});
+  const tons = ['#9ecae1', '#4292c6', '#08519c', '#08306b'];
+  new Chart('g-evo-disc', {type: 'bar', options: base({plugins: {legend: {display: true, position: 'bottom'}}}),
+    data: {labels: d.evolucao_disciplinas.componentes, datasets: d.evolucao_disciplinas.series.map((s, i) =>
+      ({label: s.rotulo, data: s.valores, backgroundColor: tons[i % 4]}))}});
+}
+document.getElementById('tela-cheia')?.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
+});
+</script>
+{% endif %}
+{% endblock %}
