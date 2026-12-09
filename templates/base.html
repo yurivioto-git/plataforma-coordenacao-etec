@@ -27,9 +27,10 @@
         <li class="nav-item"><a class="nav-link" href="{% url 'painel' %}">Painel</a></li>
         <li class="nav-item"><a class="nav-link" href="{% url 'alertas' %}">Alertas e Busca Ativa</a></li>
         <li class="nav-item"><a class="nav-link" href="{% url 'importar' %}">Importar NSA</a></li>
+        {% if user.is_superuser %}<li class="nav-item"><a class="nav-link" href="{% url 'gestao_usuarios' %}">Usuários{% if n_cadastros_pendentes or n_senhas_pedidas %} <span class="badge text-bg-warning">{{ n_cadastros_pendentes|add:n_senhas_pedidas }}</span>{% endif %}</a></li>{% endif %}
         {% if user.is_staff %}<li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}">Administração</a></li>{% endif %}
       </ul>
-      <span class="navbar-text me-3 small">{{ user.get_full_name|default:user.username }}</span>
+      <a class="navbar-text me-3 small text-decoration-none" href="{% url 'password_change' %}" title="Alterar minha senha">{{ user.get_full_name|default:user.username }}</a>
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-light">Sair</button></form>
     </div>
     {% endif %}

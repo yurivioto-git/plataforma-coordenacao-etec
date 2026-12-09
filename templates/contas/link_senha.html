@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titulo %}Link de redefinição{% endblock %}
+{% block conteudo %}
+<div class="row justify-content-center"><div class="col-lg-8">
+  <div class="card shadow-sm"><div class="card-body p-4">
+    <h1 class="h4">Link de redefinição de senha</h1>
+    <p>Envie este link <strong>somente</strong> para {{ alvo.get_full_name|default:alvo.username }} (por exemplo, no WhatsApp). Ele vale por 1 dia, serve uma única vez e permite à pessoa escolher a própria senha. Você não vê a senha.</p>
+    <div class="input-group mb-2">
+      <input class="form-control" id="link" readonly value="{{ link }}">
+      <button class="btn btn-primary" type="button" id="copiar">Copiar link</button>
+    </div>
+    <span id="copiado" class="small text-success" style="display:none">✓ Copiado!</span>
+    <p class="small text-muted mt-3 mb-0">Este link não fica salvo: se perder, gere outro. Gerar um novo link invalida o anterior.</p>
+    <a class="btn btn-outline-secondary btn-sm mt-3" href="{% url 'gestao_usuarios' %}">Voltar para usuários</a>
+  </div></div>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('copiar').addEventListener('click', async () => {
+  const campo = document.getElementById('link'); let ok = false;
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(campo.value); ok = true; } } catch (e) {}
+  if (!ok) { campo.focus(); campo.select(); ok = document.execCommand('copy'); }
+  const a = document.getElementById('copiado'); a.style.display = 'inline'; a.textContent = ok ? '✓ Copiado!' : 'Selecione e use Ctrl+C.';
+});
+</script>
+{% endblock %}

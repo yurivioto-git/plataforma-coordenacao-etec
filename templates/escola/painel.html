@@ -59,6 +59,7 @@
   {% endif %}
 </section>
 {% empty %}
-<div class="alert alert-info">Você ainda não está vinculado a nenhum curso. Peça ao administrador para incluir seu usuário em Administração › Cursos.</div>
+{% if pode_importar %}<div class="alert alert-info"><strong>Bem-vindo(a)!</strong> Você ainda não tem curso nesta plataforma. Entre em <a href="{% url 'importar' %}">Importar</a> e envie a <em>Relação de Faltas</em> exportada do NSA: o seu curso é criado e vinculado a você automaticamente, e você vê só os seus alunos.</div>
+{% else %}<div class="alert alert-info">Você ainda não está vinculado a nenhum curso. Peça ao administrador para incluir seu usuário em Administração › Cursos.</div>{% endif %}
 {% endfor %}
 {% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block titulo %}Usuários{% endblock %}
+{% block conteudo %}
+<h1 class="h3">Usuários e cadastros</h1>
+
+<h2 class="h5 mt-4">Cadastros aguardando aprovação <span class="badge text-bg-{% if pendentes %}warning{% else %}secondary{% endif %}">{{ pendentes|length }}</span></h2>
+{% for u in pendentes %}
+<div class="card border-warning mb-3"><div class="card-body">
+  <div class="row g-3 align-items-start">
+    <div class="col-lg-5">
+      <strong>{{ u.get_full_name }}</strong> <span class="text-muted">· usuário {{ u.username }}</span><br>
+      <span class="small">{{ u.email }}</span><br>
+      <span class="small"><strong>Curso informado:</strong> {{ u.perfil_.curso_informado }}</span><br>
+      <span class="small text-muted">Pediu em {{ u.perfil_.solicitado_em|date:"d/m/Y H:i" }}. Confira se é mesmo coordenador(a) antes de aprovar.</span>
+    </div>
+    <div class="col-lg-7">
+      <form method="post" action="{% url 'aprovar_usuario' u.pk %}" class="row g-2 align-items-end">{% csrf_token %}
+        <div class="col-md-6"><label class="form-label small mb-0">Vincular a um curso que já existe (opcional)</label>
+          <select name="curso" class="form-select form-select-sm"><option value="">Não: ele cria o curso ao importar</option>{% for c in cursos %}<option value="{{ c.pk }}">{{ c.nome }}</option>{% endfor %}</select></div>
+        <div class="col-md-6 form-check ms-0 ps-4"><input class="form-check-input" type="checkbox" name="pode_criar_curso" id="pc{{ u.pk }}" checked><label class="form-check-label small" for="pc{{ u.pk }}">Pode criar o curso na 1ª importação do NSA</label></div>
+        <div class="col-12 d-flex gap-2">
+          <button class="btn btn-success btn-sm">Aprovar</button>
+          <button class="btn btn-outline-danger btn-sm" formaction="{% url 'recusar_usuario' u.pk %}" onclick="return confirm('Recusar este cadastro?')">Recusar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div></div>
+{% empty %}<p class="text-muted">Nenhum cadastro aguardando.</p>{% endfor %}
+
+<h2 class="h5 mt-4">Todos os usuários</h2>
+<div class="card"><div class="table-responsive"><table class="table table-hover mb-0 tabela-compacta align-middle">
+  <thead><tr><th>Usuário</th><th>E-mail</th><th>Cursos</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+  <tbody>
+  {% for u in usuarios %}
+    <tr class="{% if u.perfil_.redefinicao_solicitada_em %}table-warning{% endif %}">
+      <td>{{ u.get_full_name|default:u.username }}<div class="small text-muted">{{ u.username }}{% if u.is_superuser %} · administrador{% endif %}</div></td>
+      <td class="small">{{ u.email|default:"–" }}</td>
+      <td class="small">{% for c in u.cursos_coordenados.all %}{{ c.nome }}{% if not forloop.last %}, {% endif %}{% empty %}{% if u.perfil_.curso_informado %}<span class="text-muted">informou: {{ u.perfil_.curso_informado }}</span>{% else %}–{% endif %}{% endfor %}</td>
+      <td class="small">{% if not u.is_active %}<span class="badge text-bg-secondary">{% if u.perfil_.status == 'recusado' %}recusado{% else %}desativado{% endif %}</span>{% else %}<span class="badge text-bg-success">ativo</span>{% endif %}
+        {% if u.perfil_.redefinicao_solicitada_em %}<span class="badge text-bg-warning">pediu nova senha</span>{% endif %}</td>
+      <td class="small">{{ u.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
+      <td class="text-end text-nowrap">
+        <form method="post" action="{% url 'link_senha_usuario' u.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-primary btn-sm" title="Gera um link para a pessoa criar a própria senha">Link de senha</button></form>
+        {% if u.pk != user.pk %}<form method="post" action="{% url 'alternar_usuario' u.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm">{% if u.is_active %}Desativar{% else %}Reativar{% endif %}</button></form>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody></table></div></div>
+<p class="small text-muted mt-2">A senha de cada pessoa é só dela: aqui você aprova o acesso e, se alguém esquecer, gera um link para ela mesma criar uma nova. Para vincular um coordenador a mais um curso, use Administração › Cursos.</p>
+{% endblock %}

@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from buscaativa.mensagens import contatos_whatsapp, texto_padrao
-from escola.acesso import cursos_gerenciaveis
+from escola.acesso import cursos_gerenciaveis, pode_criar_curso, pode_importar
 from escola.views import alertas_abertos
 
 from . import nsa
@@ -47,8 +47,9 @@ def _importar_mencoes(request, arq, bimestre, permitidos):
 
 def importar_view(request):
     permitidos = cursos_gerenciaveis(request.user)
-    if not request.user.is_superuser and not permitidos.exists():
+    if not pode_importar(request.user):
         raise PermissionDenied("Apenas coordenadores podem importar dados.")
+    criar = pode_criar_curso(request.user)
     if request.method == "POST":
         form = ImportarForm(request.POST, request.FILES)
         if form.is_valid():
@@ -63,7 +64,7 @@ def importar_view(request):
                     imp, repetido = importar(
                         arq.read(), arq.name, request.user,
                         cursos_permitidos=None if request.user.is_superuser else permitidos,
-                        criar_curso=request.user.is_superuser,
+                        criar_curso=criar,
                     )
                 except (nsa.FormatoInvalido, CursoNaoCadastrado, PermissionError) as e:
                     messages.error(request, f"{arq.name}: {e}")

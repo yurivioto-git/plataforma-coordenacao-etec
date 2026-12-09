@@ -1,9 +1,12 @@
 from django.contrib import admin
-from django.urls import include, path
+from django.contrib.auth import views as auth_views
+from django.urls import path
 
 from buscaativa.views import registrar_contato
 from escola import contatos, views as escola
 from escola.primeiro_acesso import primeiro_acesso
+from contas import views as contas
+from contas.forms import LoginForm
 from frequencia import views as frequencia
 from mencoes import views as mencoes
 
@@ -28,6 +31,19 @@ urlpatterns = [
     path("alertas/", frequencia.alertas_view, name="alertas"),
     path("importar/", frequencia.importar_view, name="importar"),
     path("primeiro-acesso/", primeiro_acesso, name="primeiro_acesso"),
-    path("contas/", include("django.contrib.auth.urls")),
+    path("contas/login/", auth_views.LoginView.as_view(authentication_form=LoginForm), name="login"),
+    path("contas/logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("contas/senha/alterar/", auth_views.PasswordChangeView.as_view(), name="password_change"),
+    path("contas/senha/alterada/", auth_views.PasswordChangeDoneView.as_view(), name="password_change_done"),
+    path("contas/redefinir/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(),
+         name="password_reset_confirm"),
+    path("contas/redefinida/", auth_views.PasswordResetCompleteView.as_view(), name="password_reset_complete"),
+    path("cadastre-se/", contas.cadastro, name="cadastro"),
+    path("contas/esqueci-a-senha/", contas.esqueci_senha, name="esqueci_senha"),
+    path("gestao/usuarios/", contas.gestao, name="gestao_usuarios"),
+    path("gestao/usuarios/<int:pk>/aprovar/", contas.aprovar, name="aprovar_usuario"),
+    path("gestao/usuarios/<int:pk>/recusar/", contas.recusar, name="recusar_usuario"),
+    path("gestao/usuarios/<int:pk>/ativar/", contas.alternar_ativo, name="alternar_usuario"),
+    path("gestao/usuarios/<int:pk>/link-senha/", contas.link_senha, name="link_senha_usuario"),
     path("admin/", admin.site.urls),
 ]

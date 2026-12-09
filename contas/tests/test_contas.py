@@ -1,0 +1,189 @@
+import re
+
+from django.contrib.auth.models import User
+from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from escola.models import Curso
+from frequencia.tests import fabrica
+
+from contas.models import Perfil
+
+SENHA = "senha-bem-longa-123"
+DADOS = {"nome": "Maria Silva", "email": "maria@cps.sp.gov.br", "curso": "Administração", "usuario": "maria.silva",
+         "senha1": SENHA, "senha2": SENHA, "aceite": "on"}
+ALUNOS = [("91001", "ALUNA FICTICIA", 100, 5)]
+HAB = "ADMINISTRAÇÃO - MTEC - AMS"
+
+
+def cadastrar(c=None, **extra):
+    return (c or Client()).post(reverse("cadastro"), {**DADOS, **extra})
+
+
+class CadastroTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+
+    def test_cadastro_fica_pendente_e_nao_entra(self):
+        r = cadastrar()
+        self.assertEqual(r.status_code, 200)
+        u = User.objects.get(username="maria.silva")
+        self.assertFalse(u.is_active)
+        self.assertEqual(u.perfil.status, "pendente")
+        c = Client()
+        r = c.post(reverse("login"), {"username": "maria.silva", "password": SENHA})
+        self.assertContains(r, "aprova")
+        self.assertNotIn("_auth_user_id", c.session)
+
+    def test_dominio_restrito(self):
+        r = cadastrar(email="maria@gmail.com")
+        self.assertFalse(User.objects.filter(username="maria.silva").exists())
+        self.assertContains(r, "e-mail institucional")
+
+    def test_senha_fraca_e_diferente(self):
+        cadastrar(senha1="123", senha2="123")
+        cadastrar(senha2="outra-senha-longa-1")
+        self.assertFalse(User.objects.filter(username="maria.silva").exists())
+
+    def test_usuario_e_email_unicos(self):
+        cadastrar()
+        r = cadastrar(usuario="Maria.Silva")
+        self.assertEqual(User.objects.count(), 2)
+        r = cadastrar(usuario="outra")
+        self.assertEqual(User.objects.count(), 2)
+
+    def test_honeypot(self):
+        cadastrar(site="http://spam")
+        self.assertFalse(User.objects.filter(username="maria.silva").exists())
+
+    def test_sem_aceite(self):
+        d = dict(DADOS); d.pop("aceite")
+        Client().post(reverse("cadastro"), d)
+        self.assertFalse(User.objects.filter(username="maria.silva").exists())
+
+    def test_senha_nunca_exposta_ao_admin(self):
+        cadastrar()
+        c = Client(); c.force_login(self.admin)
+        r = c.get(reverse("gestao_usuarios"))
+        self.assertContains(r, "maria.silva")
+        self.assertNotContains(r, SENHA)
+        self.assertNotIn(SENHA, User.objects.get(username="maria.silva").password)
+
+    def test_aprovar_libera_login(self):
+        cadastrar()
+        u = User.objects.get(username="maria.silva")
+        c = Client(); c.force_login(self.admin)
+        c.post(reverse("aprovar_usuario", args=[u.pk]), {"pode_criar_curso": "on"})
+        u.refresh_from_db()
+        self.assertTrue(u.is_active)
+        self.assertTrue(u.perfil.pode_criar_curso)
+        c2 = Client()
+        c2.post(reverse("login"), {"username": "maria.silva", "password": SENHA})
+        self.assertIn("_auth_user_id", c2.session)
+
+    def test_recusar(self):
+        cadastrar()
+        u = User.objects.get(username="maria.silva")
+        c = Client(); c.force_login(self.admin)
+        c.post(reverse("recusar_usuario", args=[u.pk]))
+        c2 = Client()
+        r = c2.post(reverse("login"), {"username": "maria.silva", "password": SENHA})
+        self.assertNotIn("_auth_user_id", c2.session)
+
+    def test_desativar_derruba_sessao(self):
+        cadastrar()
+        u = User.objects.get(username="maria.silva")
+        adm = Client(); adm.force_login(self.admin)
+        adm.post(reverse("aprovar_usuario", args=[u.pk]))
+        c = Client(); c.post(reverse("login"), {"username": "maria.silva", "password": SENHA})
+        self.assertEqual(c.get(reverse("painel")).status_code, 200)
+        adm.post(reverse("alternar_usuario", args=[u.pk]))
+        r = c.get(reverse("painel"))
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("login", r["Location"])
+
+    def test_so_admin_gerencia(self):
+        cadastrar()
+        u = User.objects.get(username="maria.silva")
+        comum = User.objects.create_user("comum", "c@cps.sp.gov.br", SENHA)
+        c = Client(); c.force_login(comum)
+        self.assertEqual(c.get(reverse("gestao_usuarios")).status_code, 403)
+        for nome in ("aprovar_usuario", "recusar_usuario", "alternar_usuario", "link_senha_usuario"):
+            self.assertEqual(c.post(reverse(nome, args=[u.pk])).status_code, 403, nome)
+        u.refresh_from_db()
+        self.assertFalse(u.is_active)
+        anon = Client()
+        self.assertEqual(anon.get(reverse("gestao_usuarios")).status_code, 302)
+
+
+class PrimeiraImportacaoTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+        for dados in (DADOS, {**DADOS, "nome": "João Souza", "email": "joao@cps.sp.gov.br", "usuario": "joao"}):
+            cadastrar(**dados)
+        adm = Client(); adm.force_login(self.admin)
+        for u in User.objects.exclude(pk=self.admin.pk):
+            adm.post(reverse("aprovar_usuario", args=[u.pk]), {"pode_criar_curso": "on"})
+        self.maria = Client(); self.maria.login(username="maria.silva", password=SENHA)
+        self.joao = Client(); self.joao.login(username="joao", password=SENHA)
+
+    def enviar(self, c, hab=HAB):
+        arq = SimpleUploadedFile("rel.xlsx", fabrica.relacao(ALUNOS, hab=hab))
+        return c.post(reverse("importar"), {"arquivos": arq}, follow=True)
+
+    def test_primeira_importacao_cria_curso_e_vincula(self):
+        self.enviar(self.maria)
+        curso = Curso.objects.get()
+        self.assertEqual(list(curso.coordenadores.all()), [User.objects.get(username="maria.silva")])
+        self.assertEqual(self.maria.get(reverse("painel")).status_code, 200)
+
+    def test_isolamento_entre_coordenadores(self):
+        self.enviar(self.maria)
+        r = self.enviar(self.joao)  # mesmo curso, de outro coordenador
+        self.assertContains(r, "não coordena")
+        turma = Curso.objects.get().turmas.get()
+        self.assertIn(self.joao.get(reverse("turma", args=[turma.pk])).status_code, (403, 404))
+        self.assertEqual(self.maria.get(reverse("turma", args=[turma.pk])).status_code, 200)
+
+    def test_usuario_sem_permissao_nao_importa(self):
+        comum = User.objects.create_user("comum", "c@cps.sp.gov.br", SENHA)
+        c = Client(); c.force_login(comum)
+        self.assertEqual(c.get(reverse("importar")).status_code, 403)
+
+    def test_aprovado_sem_pode_criar_curso(self):
+        u = User.objects.get(username="joao")
+        u.perfil.pode_criar_curso = False; u.perfil.save()
+        r = self.enviar(self.joao)
+        self.assertFalse(Curso.objects.exists())
+
+
+class SenhaTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+        self.u = User.objects.create_user("ana", "ana@cps.sp.gov.br", SENHA)
+        Perfil.objects.get_or_create(user=self.u)
+
+    def test_pedido_registrado_sem_vazar_existencia(self):
+        r1 = Client().post(reverse("esqueci_senha"), {"identificacao": "ana"})
+        r2 = Client().post(reverse("esqueci_senha"), {"identificacao": "ninguem"})
+        self.assertEqual(r1.content.count(b"alert"), r2.content.count(b"alert"))
+        self.u.perfil.refresh_from_db()
+        self.assertIsNotNone(self.u.perfil.redefinicao_solicitada_em)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_link_do_admin_redefine_uma_vez(self):
+        adm = Client(); adm.force_login(self.admin)
+        r = adm.post(reverse("link_senha_usuario", args=[self.u.pk]))
+        self.assertIn("no-store", r["Cache-Control"])
+        link = re.search(r"/contas/redefinir/[^\"'\s<]+", r.content.decode()).group(0)
+        c = Client()
+        r = c.get(link, follow=True)
+        nova = "nova-senha-muito-boa-9"
+        r = c.post(r.redirect_chain[-1][0], {"new_password1": nova, "new_password2": nova}, follow=True)
+        self.u.refresh_from_db()
+        self.assertTrue(self.u.check_password(nova))
+        r = Client().get(link, follow=True)  # token já usado
+        self.assertContains(r, "inválido")
+        self.assertNotContains(adm.get(reverse("gestao_usuarios")), nova)

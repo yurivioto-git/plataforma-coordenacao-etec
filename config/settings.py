@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "frequencia",
     "buscaativa",
     "mencoes",
+    "contas",
 ]
 
 MIDDLEWARE = [
@@ -79,6 +80,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "escola.contexto.primeiro_acesso",
+                "contas.contexto.pendencias",
             ],
         },
     },
@@ -124,6 +126,11 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Cadastro autônomo de coordenadores: só e-mails destes domínios (separados por vírgula; vazio = qualquer).
+CADASTRO_DOMINIOS_EMAIL = [d.strip().lower() for d in os.environ.get("CADASTRO_DOMINIOS", "cps.sp.gov.br").split(",") if d.strip()]
+AUTHENTICATION_BACKENDS = ["contas.backends.ModelBackendComAvisos"]
+PASSWORD_RESET_TIMEOUT = 24 * 60 * 60  # links de redefinição gerados pelo admin valem 1 dia
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "painel"

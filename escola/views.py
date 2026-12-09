@@ -15,7 +15,7 @@ from frequencia.models import Alerta, FaltaDiaria
 from mencoes.models import RiscoMencoes
 from mencoes.views import tabela_aluno
 
-from .acesso import alunos_visiveis, cursos_gerenciaveis, cursos_visiveis, turmas_visiveis
+from .acesso import alunos_visiveis, cursos_visiveis, pode_importar, turmas_visiveis
 from .models import Aluno, registrar
 
 
@@ -80,7 +80,7 @@ def painel(request):
             "total_i": riscos.aggregate(t=Sum("quantidade_i"))["t"] or 0,
         })
     return render(request, "escola/painel.html", {
-        "cursos": cursos, "minimo": minimo, "pode_importar": cursos_gerenciaveis(request.user).exists(),
+        "cursos": cursos, "minimo": minimo, "pode_importar": pode_importar(request.user),
     })
 
 

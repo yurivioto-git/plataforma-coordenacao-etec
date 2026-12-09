@@ -68,6 +68,13 @@ Agende `rotina_diaria.bat` (ex.: seg e qui, 7h). Ele importa tudo que estiver na
 6. Backup: agende no Coolify um *Scheduled Task* com
    `python manage.py backup /app/dados/backups --manter 30` e copie a pasta para fora do servidor.
 
+## Cadastro de coordenadores (autônomo)
+
+- Qualquer coordenador abre `/cadastre-se/`, informa nome, e-mail `@cps.sp.gov.br` (variável `CADASTRO_DOMINIOS`), curso, usuário e **a própria senha**. A conta nasce pendente e não entra.
+- O administrador abre **Usuários** no menu e aprova com um clique (marcando "pode criar curso"); ele nunca vê nem define a senha.
+- Na primeira importação do NSA o coordenador aprovado cria o curso e fica vinculado a ele; cada um só vê os seus cursos.
+- Esqueci a senha (sem e-mail no servidor): a pessoa pede em `/contas/esqueci-a-senha/`, o admin gera um link (vale 1 dia) em Usuários e o envia.
+
 ## Para desenvolvedores
 
 ```bash
