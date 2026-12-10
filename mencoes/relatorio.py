@@ -187,3 +187,22 @@ def consolidar(rel):
         "ultimo": [sum(1 for a in alunos.values() if a["grade"].get(ultimo, {}).get(c) == "I") for c in comps],
     }
     return Consolidado(bimestres=nums, componentes=comps, linhas=linhas, kpis=kpis, por_componente=por, ultimo=ultimo)
+
+
+def resumo_painel(turma):
+    """Números do Painel: consolidado acumulado até a data (pior cenário dos bimestres importados) e “hoje”
+    (último bimestre), só dos alunos ativos. None se não há menções."""
+    rel = montar(turma)
+    cons = consolidar(rel)
+    if not cons:
+        return None
+    ativos = set(turma.alunos.filter(situacao=Aluno.Situacao.ATIVO).values_list("pk", flat=True))
+    ls = [l for l in cons.linhas if l["pk"] in ativos]
+    cont = lambda campo, v: sum(1 for l in ls if l[campo] == v)
+    return {
+        "bimestres": cons.bimestres, "ultimo": cons.ultimo, "avaliados": len(ls),
+        "cons_pp": cont("nivel_cons", "pp"), "cons_rep": cont("nivel_cons", "reprovacao"),
+        "hoje_pp": cont("nivel_hoje", "pp"), "hoje_rep": cont("nivel_hoje", "reprovacao"),
+        "com_i": sum(1 for l in ls if l["acumulado"]),
+        "varios": len(cons.bimestres) > 1,
+    }

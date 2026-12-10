@@ -205,8 +205,8 @@ class MencoesTest(TestCase):
         self.assertIn("retido", texto)
         r = self.client.get(reverse("painel"))
         self.assertContains(r, "Risco de reprovação")
-        self.assertEqual(r.context["cursos"][0]["reprovacao"], 1)
-        self.assertEqual(r.context["cursos"][0]["pp"], 1)
+        self.assertEqual(r.context["cursos"][0]["m"]["cons_rep"], 1)
+        self.assertEqual(r.context["cursos"][0]["m"]["cons_pp"], 1)
 
     def test_relatorios_excel_pdf_e_tela(self):
         import zipfile

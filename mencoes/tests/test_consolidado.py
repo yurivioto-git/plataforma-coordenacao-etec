@@ -106,3 +106,16 @@ class LayoutLargoTest(ConsolidadoTest):
             r = c.get(url + q)
             self.assertContains(r, '<main class="container-fluid px-3 pb-5">')
             self.assertContains(r, 'id="so-tabela"')
+
+
+class PainelConsolidadoTest(ConsolidadoTest):
+    def test_painel_usa_acumulado_e_mostra_hoje(self):
+        c = Client(); c.force_login(self.admin)
+        r = c.get(reverse("painel"))
+        m = r.context["cursos"][0]["m"]
+        # 90001 reprova (hoje e acumulado); 90002 e 90003 ficam em PP no acumulado, mas só 90002 tem I hoje
+        self.assertEqual((m["cons_rep"], m["cons_pp"], m["hoje_rep"], m["hoje_pp"]), (1, 2, 1, 1))
+        t = r.context["cursos"][0]["turmas"][0]
+        self.assertTrue(t.cons["varios"])
+        self.assertContains(r, "bim=consolidado&nomes=1&grupo=cons_rep")
+        self.assertContains(r, "pior cenário")

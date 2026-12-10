@@ -2,7 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.db.models import Avg, Count, Exists, Max, OuterRef, Q, Sum
+from django.db.models import Avg, Count, Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
@@ -12,7 +12,7 @@ from buscaativa.mensagens import contatos_whatsapp, link_email, texto_padrao
 from .contatos import ContatoResponsavelForm
 from buscaativa.models import Contato
 from frequencia.models import Alerta, FaltaDiaria
-from mencoes.models import RiscoMencoes
+from mencoes.relatorio import resumo_painel
 from mencoes.views import tabela_aluno
 
 from .acesso import alunos_visiveis, cursos_visiveis, pode_importar, turmas_visiveis
@@ -51,15 +51,18 @@ def painel(request):
                 media=Avg("alunos__frequencia__percentual", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
                 abaixo=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO,
                                                 alunos__frequencia__percentual__lt=minimo)),
-                pp=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO,
-                                            alunos__risco_mencoes__nivel=RiscoMencoes.Nivel.PP)),
-                reprovacao=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO,
-                                                    alunos__risco_mencoes__nivel=RiscoMencoes.Nivel.REPROVACAO)),
-                bim_mencoes=Max("alunos__risco_mencoes__bimestre"),
             )
         )
-        riscos = RiscoMencoes.objects.filter(aluno__in=ativos, ano_letivo=ano)
-        bim = riscos.aggregate(b=Max("bimestre"))["b"]
+        turmas = list(turmas)
+        soma = {"cons_pp": 0, "cons_rep": 0, "hoje_pp": 0, "hoje_rep": 0, "com_i": 0, "avaliados": 0}
+        ultimo = None
+        for t in turmas:
+            t.cons = resumo_painel(t)
+            if t.cons:
+                for k in soma:
+                    soma[k] += t.cons[k]
+                ultimo = max(ultimo or 0, t.cons["ultimo"])
+        bim = ultimo
         cursos.append({
             "curso": curso,
             "ano": ano,
@@ -73,11 +76,7 @@ def painel(request):
             "atrasados": abertos.filter(aluno__turma__curso=curso, atrasado=True).count(),
             "turmas": turmas,
             "mencoes_bim": bim,
-            "avaliados": riscos.count(),
-            "com_i": riscos.exclude(nivel=RiscoMencoes.Nivel.OK).count(),
-            "pp": riscos.filter(nivel=RiscoMencoes.Nivel.PP).count(),
-            "reprovacao": riscos.filter(nivel=RiscoMencoes.Nivel.REPROVACAO).count(),
-            "total_i": riscos.aggregate(t=Sum("quantidade_i"))["t"] or 0,
+            "m": soma,
         })
     return render(request, "escola/painel.html", {
         "cursos": cursos, "minimo": minimo, "pode_importar": pode_importar(request.user),

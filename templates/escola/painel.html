@@ -29,14 +29,14 @@
       <div class="small text-muted">alunos ativos</div>
     </div></div></div>
     <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none text-reset" href="{% url 'alertas' %}?curso={{ c.curso.pk }}&filtro=mencoes"><div class="card kpi h-100"><div class="card-body">
-      <div class="rotulo">Meta 2 · Menções I{% if c.mencoes_bim %} ({{ c.mencoes_bim }}º bim){% endif %}</div>
-      <div class="valor {% if c.com_i %}text-warning{% endif %}">{% if c.mencoes_bim %}{{ c.com_i }}{% else %}–{% endif %}</div>
-      <div class="small text-muted">{% if c.mencoes_bim %}alunos com 1+ I ({{ c.total_i }} I no total) · {{ c.pp }} com 1–3 I (risco de PP){% else %}importe o PDF de Resultados{% endif %}</div>
+      <div class="rotulo">Meta 2 · Menções I (acumulado{% if c.mencoes_bim %} até o {{ c.mencoes_bim }}º bim{% endif %})</div>
+      <div class="valor {% if c.m.com_i %}text-warning{% endif %}">{% if c.mencoes_bim %}{{ c.m.com_i }}{% else %}–{% endif %}</div>
+      <div class="small text-muted">{% if c.mencoes_bim %}alunos com I em algum bimestre · {{ c.m.cons_pp }} em risco de PP · hoje (último bim): {{ c.m.hoje_pp }}{% else %}importe as menções (Lista ou PDF){% endif %}</div>
     </div></div></a></div>
-    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none text-reset" href="{% url 'alertas' %}?curso={{ c.curso.pk }}&filtro=reprovacao"><div class="card kpi h-100 {% if c.reprovacao %}border-danger{% endif %}"><div class="card-body">
-      <div class="rotulo">Risco de reprovação</div>
-      <div class="valor {% if c.reprovacao %}text-danger{% endif %}">{% if c.mencoes_bim %}{{ c.reprovacao }}{% else %}–{% endif %}</div>
-      <div class="small text-muted">alunos com 4 ou mais componentes com I</div>
+    <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none text-reset" href="{% url 'alertas' %}?curso={{ c.curso.pk }}&filtro=reprovacao"><div class="card kpi h-100 {% if c.m.cons_rep %}border-danger{% endif %}"><div class="card-body">
+      <div class="rotulo">Risco de reprovação (acumulado)</div>
+      <div class="valor {% if c.m.cons_rep %}text-danger{% endif %}">{% if c.mencoes_bim %}{{ c.m.cons_rep }}{% else %}–{% endif %}</div>
+      <div class="small text-muted">{% if c.mencoes_bim %}4+ componentes com I · hoje (último bim): {{ c.m.hoje_rep }}{% else %}&nbsp;{% endif %}</div>
     </div></div></a></div>
     <div class="col-6 col-md-4 col-xl-2"><a class="text-decoration-none text-reset" href="{% url 'alertas' %}?curso={{ c.curso.pk }}"><div class="card kpi h-100 {% if c.atrasados %}border-danger{% endif %}"><div class="card-body">
       <div class="rotulo">Alertas abertos</div>
@@ -45,18 +45,18 @@
     </div></div></a></div>
   </div>
   <div class="card"><div class="table-responsive"><table class="table table-hover mb-0 tabela-compacta">
-    <thead><tr><th>Turma</th><th class="text-end">Alunos ativos</th><th class="text-end">Frequência média</th><th class="text-end">Abaixo do mínimo</th><th class="text-end">1–3 I (PP)</th><th class="text-end">4+ I (reprovação)</th><th></th></tr></thead>
+    <thead><tr><th>Turma</th><th class="text-end">Alunos ativos</th><th class="text-end">Frequência média</th><th class="text-end">Abaixo do mínimo</th><th class="text-end" title="Componentes diferentes com I em qualquer bimestre importado">Risco de PP (acumulado)</th><th class="text-end">Reprovação (acumulado)</th><th></th></tr></thead>
     <tbody>
     {% for t in c.turmas %}
       <tr><td><a href="{% url 'turma' t.pk %}">{{ t.rotulo }}</a></td><td class="text-end">{{ t.n }}</td>
       <td class="text-end">{% if t.media %}{{ t.media|floatformat:1 }}%{% else %}–{% endif %}</td>
       <td class="text-end {% if t.abaixo %}freq-baixa{% endif %}">{{ t.abaixo }}</td>
-      <td class="text-end">{% if t.bim_mencoes %}{{ t.pp }}{% else %}–{% endif %}</td>
-      <td class="text-end {% if t.reprovacao %}freq-baixa{% endif %}">{% if t.bim_mencoes %}{{ t.reprovacao }}{% else %}–{% endif %}</td>
-      <td class="text-end">{% if t.bim_mencoes %}<a class="small" href="{% url 'apresentacao_mencoes' t.pk %}" title="Relatório de menções para reunião (só RM)">Relatório</a>{% endif %}</td></tr>
+      <td class="text-end">{% if t.cons %}<a href="{% url 'apresentacao_mencoes' t.pk %}?bim={% if t.cons.varios %}consolidado&nomes=1&grupo=cons_pp{% else %}{{ t.cons.ultimo }}&nomes=1&grupo=pp{% endif %}#tabela" title="Ver quem é, com nomes">{{ t.cons.cons_pp }}</a>{% if t.cons.varios %} <span class="small text-muted">(hoje {{ t.cons.hoje_pp }})</span>{% endif %}{% else %}–{% endif %}</td>
+      <td class="text-end {% if t.cons.cons_rep %}freq-baixa{% endif %}">{% if t.cons %}<a class="{% if t.cons.cons_rep %}freq-baixa{% endif %}" href="{% url 'apresentacao_mencoes' t.pk %}?bim={% if t.cons.varios %}consolidado&nomes=1&grupo=cons_rep{% else %}{{ t.cons.ultimo }}&nomes=1&grupo=reprovacao{% endif %}#tabela" title="Ver quem é, com nomes">{{ t.cons.cons_rep }}</a>{% if t.cons.varios %} <span class="small text-muted">(hoje {{ t.cons.hoje_rep }})</span>{% endif %}{% else %}–{% endif %}</td>
+      <td class="text-end text-nowrap">{% if t.cons %}{% if t.cons.varios %}<a class="small" href="{% url 'apresentacao_mencoes' t.pk %}?bim=consolidado" title="Consolidado do ano (só RM)">Consolidado</a> · {% endif %}<a class="small" href="{% url 'apresentacao_mencoes' t.pk %}" title="Relatório por bimestre (só RM)">Por bimestre</a>{% endif %}</td></tr>
     {% endfor %}
     </tbody></table></div></div>
-  <p class="small text-muted mt-2 mb-0">Menções: situação pelo bimestre mais recente importado (até 3 componentes com I no fim do ano = Progressão Parcial; 4 ou mais = reprovação). Metas 3 (cumprimento curricular/NSA) e 4 (mundo do trabalho) entram nas próximas fases.</p>
+  <p class="small text-muted mt-2 mb-0">Menções: consolidação acumulada até a data, no pior cenário: contam-se os componentes diferentes que tiveram I em qualquer bimestre importado, sem descontar recuperação (1 a 3 = risco de Progressão Parcial; 4 ou mais = risco de reprovação). “Hoje” é só o último bimestre importado. Abra a turma para ver bimestre a bimestre. Metas 3 (cumprimento curricular/NSA) e 4 (mundo do trabalho) entram nas próximas fases.</p>
   {% endif %}
 </section>
 {% empty %}
