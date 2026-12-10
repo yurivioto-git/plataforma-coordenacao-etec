@@ -9,6 +9,13 @@
   </div>
   {% if user.is_staff %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'admin:escola_aluno_change' aluno.pk %}">Editar contatos / situação</a>{% endif %}
 </div>
+{% if aluno.turma.arquivada %}<div class="alert alert-secondary py-2 small">Turma arquivada: somente consulta. Não é possível registrar contatos.</div>{% endif %}
+{% if trajetoria %}<div class="card mb-3"><div class="card-body py-2">
+  <h2 class="h6">Trajetória no curso</h2>
+  <table class="table table-sm mb-0 tabela-compacta"><thead><tr><th>Ano</th><th>Turma</th><th>Situação</th><th class="text-end">Frequência</th><th class="text-end">Menções I</th></tr></thead><tbody>
+  {% for t in trajetoria %}<tr><td>{{ t.turma.ano_letivo|default:t.turma.ano }}</td><td><a href="{% url 'aluno' t.pk %}">{{ t.turma.rotulo }}</a>{% if t.turma.arquivada %} <span class="badge text-bg-secondary">arquivada</span>{% endif %}</td><td>{{ t.get_situacao_display }}</td><td class="text-end">{% if t.frequencia %}{{ t.frequencia.percentual }}%{% else %}–{% endif %}</td><td class="text-end">{% if t.risco_mencoes %}{{ t.risco_mencoes.quantidade_i }}{% else %}–{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+</div></div>{% endif %}
 <div class="row g-3">
   <div class="col-lg-7">
     <div class="row g-3 mb-3">
@@ -103,7 +110,7 @@
         </form>
       </div>
       <hr>
-      <h3 class="h6">Registrar contato feito</h3>
+      {% if not aluno.turma.arquivada %}<h3 class="h6">Registrar contato feito</h3>
       <form method="post" action="{% url 'registrar_contato' aluno.pk %}">{% csrf_token %}
         <div class="row g-2">
           <div class="col-6"><label class="form-label small">{{ form.data.label }}</label>{{ form.data }}</div>
@@ -114,7 +121,7 @@
           <div class="col-12 form-check ms-1">{{ form.resolver_alerta }} <label class="form-check-label small" for="id_resolver_alerta">{{ form.resolver_alerta.label }}</label></div>
         </div>
         <button class="btn btn-primary btn-sm mt-2">Registrar contato</button>
-      </form>
+      </form>{% endif %}
     </div></div>
     <div class="card"><div class="card-body">
       <h2 class="h6">Histórico de contatos</h2>

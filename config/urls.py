@@ -2,8 +2,8 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from buscaativa.views import registrar_contato
-from escola import contatos, views as escola
+from buscaativa.views import evidencia, registrar_contato
+from escola import contatos, views as escola, views_arquivo as arquivo
 from escola.primeiro_acesso import primeiro_acesso
 from contas import separar as contas_separar, views as contas
 from contas.forms import LoginForm
@@ -16,6 +16,9 @@ admin.site.site_title = "Coordenação"
 urlpatterns = [
     path("", escola.painel, name="painel"),
     path("turmas/<int:pk>/", escola.turma, name="turma"),
+    path("arquivadas/", arquivo.arquivadas, name="arquivadas"),
+    path("turmas/<int:pk>/arquivar/", arquivo.arquivar, name="arquivar_turma"),
+    path("turmas/<int:pk>/reabrir/", arquivo.reabrir, name="reabrir_turma"),
     path("alunos/<int:pk>/", escola.aluno, name="aluno"),
     path("alunos/<int:aluno_id>/contato/", registrar_contato, name="registrar_contato"),
     path("alunos/<int:aluno_id>/familia/", contatos.adicionar, name="contato_familia_adicionar"),
@@ -30,6 +33,7 @@ urlpatterns = [
     path("turmas/<int:pk>/mencoes/", mencoes.apresentacao, name="apresentacao_mencoes"),
     path("turmas/<int:pk>/relatorio-mencoes.pdf", mencoes.relatorio_pdf, name="relatorio_mencoes"),
     path("turmas/<int:pk>/mencoes/<int:bimestre>/conferencia/", mencoes.conferencia, name="conferencia_mencoes"),
+    path("busca-ativa/evidencia/", evidencia, name="evidencia"),
     path("alertas/", frequencia.alertas_view, name="alertas"),
     path("importar/", frequencia.importar_view, name="importar"),
     path("primeiro-acesso/", primeiro_acesso, name="primeiro_acesso"),

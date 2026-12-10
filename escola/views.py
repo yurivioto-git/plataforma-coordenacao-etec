@@ -15,7 +15,7 @@ from frequencia.models import Alerta, FaltaDiaria
 from mencoes.relatorio import resumo_painel
 from mencoes.views import tabela_aluno
 
-from .acesso import alunos_visiveis, cursos_visiveis, pode_importar, turmas_visiveis
+from .acesso import alunos_visiveis, cursos_gerenciaveis, cursos_visiveis, pode_importar, turmas_visiveis
 from .models import Aluno, registrar
 
 
@@ -23,7 +23,7 @@ def alertas_abertos(user):
     prazo = timezone.now() - timedelta(hours=settings.PRAZO_BUSCA_ATIVA_HORAS)
     contato_depois = Contato.objects.filter(aluno=OuterRef("aluno"), data__gte=OuterRef("criado_em"))
     return (
-        Alerta.objects.filter(resolvido_em__isnull=True, aluno__in=alunos_visiveis(user))
+        Alerta.objects.filter(resolvido_em__isnull=True, aluno__in=alunos_visiveis(user), aluno__turma__arquivada=False)
         .select_related("aluno__turma__curso", "aluno__frequencia")
         .annotate(tem_contato=Exists(contato_depois))
         .annotate(atrasado=Q(criado_em__lt=prazo) & ~Q(tem_contato=True))
@@ -36,7 +36,7 @@ def painel(request):
     cursos = []
     for curso in cursos_visiveis(request.user):
         # Ano letivo dos dados mais recentes (o "Ano" do NSA é o de ingresso da turma).
-        ano = curso.turmas.exclude(ano_letivo=None).order_by("-ano_letivo").values_list("ano_letivo", flat=True).first()
+        ano = curso.turmas.exclude(ano_letivo=None).filter(arquivada=False).order_by("-ano_letivo").values_list("ano_letivo", flat=True).first()
         ativos = Aluno.objects.filter(turma__curso=curso, turma__ano_letivo=ano)
         matriculados = ativos.count()
         ativos = ativos.filter(situacao=Aluno.Situacao.ATIVO)
@@ -45,7 +45,7 @@ def painel(request):
         media = com_freq.aggregate(m=Avg("frequencia__percentual"))["m"]
         acima = com_freq.filter(frequencia__percentual__gte=minimo).count()
         turmas = (
-            curso.turmas.filter(ano_letivo=ano).order_by("serie", "nome")
+            curso.turmas.filter(ano_letivo=ano, arquivada=False).order_by("serie", "nome")
             .annotate(
                 n=Count("alunos", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
                 media=Avg("alunos__frequencia__percentual", filter=Q(alunos__situacao=Aluno.Situacao.ATIVO)),
@@ -100,7 +100,8 @@ def turma(request, pk):
         faixas[chave] += 1
     registrar(request.user, "consulta turma", detalhe=str(t))
     return render(request, "escola/turma.html", {
-        "turma": t, "alunos": alunos, "faixas": faixas, "minimo": settings.ALERTA_FREQUENCIA_MINIMA,
+        "turma": t, "alunos": alunos,
+        "pode_gerenciar": cursos_gerenciaveis(request.user).filter(pk=t.curso_id).exists(), "faixas": faixas, "minimo": settings.ALERTA_FREQUENCIA_MINIMA,
         "ultima": t.importacoes.first(),
         "ultima_mencoes": t.importacoes_mencoes.order_by("-ano_letivo", "-bimestre").first(),
     })
@@ -118,7 +119,10 @@ def aluno(request, pk):
         dias.append({"data": d, "faltas": sum(r.faltas for r in regs), "aulas_com_registro": len(regs),
                      "ausente": all(r.faltas > 0 for r in regs), "componentes": [r for r in regs if r.faltas]})
     registrar(request.user, "consulta aluno", aluno=a)
+    trajetoria = (alunos_visiveis(request.user).filter(turma__curso=a.turma.curso, rm=a.rm).exclude(pk=a.pk)
+                  .select_related("turma", "frequencia", "risco_mencoes").order_by("turma__ano_letivo", "turma__ano"))
     return render(request, "escola/aluno.html", {
+        "trajetoria": trajetoria,
         "aluno": a,
         "freq": getattr(a, "frequencia", None),
         "componentes": a.frequencia_componentes.all(),

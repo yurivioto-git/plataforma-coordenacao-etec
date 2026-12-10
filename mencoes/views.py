@@ -147,6 +147,9 @@ from .models import ImportacaoMencoes, PendenciaMencoes  # noqa: E402
 def _importacao(request, pk, gerenciar=False):
     imp = get_object_or_404(ImportacaoMencoes.objects.select_related("turma__curso"), pk=pk)
     exigir_curso(request.user, imp.turma.curso, gerenciar=gerenciar)
+    if gerenciar and request.method == "POST":
+        from escola.arquivo import exigir_aberta
+        exigir_aberta(imp.turma)
     return imp
 
 

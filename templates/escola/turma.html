@@ -2,6 +2,12 @@
 {% block titulo %}{{ turma.rotulo }}{% endblock %}
 {% block conteudo %}
 <nav class="small mb-2"><a href="{% url 'painel' %}">Painel</a> › {{ turma.curso.nome }}</nav>
+{% if turma.arquivada %}<div class="alert alert-secondary d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div><strong>Turma arquivada (somente consulta)</strong> desde {{ turma.arquivada_em|date:"d/m/Y" }}{% if turma.motivo_arquivamento %} · {{ turma.motivo_arquivamento }}{% endif %}.</div>
+  {% if pode_gerenciar %}<form method="post" action="{% url 'reabrir_turma' turma.pk %}" onsubmit="return confirm('Reabrir esta turma para edição?')">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Reabrir turma</button></form>{% endif %}
+</div>{% endif %}
+{% if not turma.arquivada and pode_gerenciar %}<form method="post" action="{% url 'arquivar_turma' turma.pk %}" class="float-end small text-end" onsubmit="return confirm('Arquivar esta turma? Ela passa a ser só consulta e os alertas abertos são encerrados. Pode ser reaberta depois.')">{% csrf_token %}
+  <label class="me-2"><input type="checkbox" name="formados" value="1"> turma formada (alunos ativos viram “Concluído”)</label><button class="btn btn-sm btn-outline-secondary">Arquivar turma</button></form>{% endif %}
 <h1 class="h3">{{ turma.rotulo }} <span class="text-muted h5">{{ turma.ano_letivo|default:turma.ano }} · ingresso {{ turma.ano }}</span></h1>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
   <div class="small text-muted">

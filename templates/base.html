@@ -27,6 +27,7 @@
         <li class="nav-item"><a class="nav-link" href="{% url 'painel' %}">Painel</a></li>
         <li class="nav-item"><a class="nav-link" href="{% url 'alertas' %}">Alertas e Busca Ativa</a></li>
         <li class="nav-item"><a class="nav-link" href="{% url 'importar' %}">Importar NSA</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'arquivadas' %}">Turmas arquivadas</a></li>
         {% if user.is_superuser %}<li class="nav-item"><a class="nav-link" href="{% url 'gestao_usuarios' %}">Usuários{% if n_cadastros_pendentes or n_senhas_pedidas %} <span class="badge text-bg-warning">{{ n_cadastros_pendentes|add:n_senhas_pedidas }}</span>{% endif %}</a></li>{% endif %}
         {% if user.is_staff %}<li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}">Administração</a></li>{% endif %}
       </ul>

@@ -53,6 +53,9 @@ class Turma(models.Model):
     ano_letivo = models.PositiveIntegerField(null=True, blank=True, help_text="Ano dos dados mais recentes importados.")
     serie = models.CharField("módulo/série", max_length=40)
     nome = models.CharField(max_length=40, help_text="Ex.: TURMA A")
+    arquivada = models.BooleanField(default=False, help_text="Ano encerrado: só consulta (nada é apagado).")
+    arquivada_em = models.DateTimeField(null=True, blank=True)
+    motivo_arquivamento = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["curso", "serie", "nome", "-ano"]

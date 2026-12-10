@@ -6,6 +6,7 @@ from collections import Counter
 from django.db import transaction
 from django.utils import timezone
 
+from escola.arquivo import exigir_aberta
 from escola.models import Aluno, Turma, registrar
 from frequencia.models import Alerta
 from frequencia.servicos import CursoNaoCadastrado, MSG_CURSO_ALHEIO, achar_curso
@@ -68,6 +69,7 @@ def importar_pdf(conteudo: bytes, nome_arquivo: str, usuario, bimestre: int, cur
         raise ImportacaoInvalida(
             "nenhum RM do PDF foi encontrado na plataforma. Importe antes a Relação de Faltas da turma no NSA.")
     turma = Counter(a.turma for _, a in encontrados).most_common(1)[0][0]
+    exigir_aberta(turma)
     ano = lido.ano or turma.ano_letivo
     ordem = {c: i for i, c in enumerate(lido.componentes)}
 
@@ -241,6 +243,7 @@ def importar_resumo(conteudo: bytes, nome_arquivo: str, usuario, cursos_permitid
             if turma is None:
                 raise ImportacaoInvalida(
                     f"a turma {l.serie} {l.turma} não existe na plataforma. Importe antes a Relação de Faltas dela.")
+            exigir_aberta(turma)
             ano = turma.ano_letivo or timezone.localdate().year
             ResumoMencoes.objects.update_or_create(
                 turma=turma, ano_letivo=ano, bimestre=l.bimestre, componente=l.componente[:80],

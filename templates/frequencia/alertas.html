@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titulo %}Alertas{% endblock %}
 {% block conteudo %}
-<h1 class="h3">Alertas e Busca Ativa</h1>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><h1 class="h3">Alertas e Busca Ativa</h1><a class="btn btn-sm btn-outline-primary" href="{% url 'evidencia' %}">Relatório de evidência (PDF/Excel)</a></div>
 <p class="text-muted mb-2">Faltas e menções juntas, um aluno por linha, os mais urgentes primeiro. Em vermelho: sem contato registrado no prazo de 48 h. Até 3 componentes com I no fim do ano = Progressão Parcial; 4 ou mais = reprovação.</p>
 <div class="d-flex flex-wrap gap-2 mb-3">
   {% with base="?curso="|add:curso %}

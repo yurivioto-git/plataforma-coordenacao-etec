@@ -111,3 +111,11 @@ Estrutura: `escola` (cursos, turmas, alunos, acesso por curso, auditoria), `freq
 2. Menções e BNCC (Resultados do NSA) · Pendências NSA dos docentes (diários, PTD, Anexo IV)
 3. Mentoria/ACP EtecCoWorking · Cronograma e lembretes (.ics) · Evidências e geração do relatório
 4. Acesso de docentes e OE, 2FA, TCC e visitas técnicas, app instalável completo
+
+## Virada de ano e arquivamento
+- Ao importar o primeiro arquivo de um ano letivo novo, as turmas do ano anterior são **arquivadas automaticamente** (somente consulta; nada é apagado). Alertas abertos são encerrados e, na série final, os alunos ativos viram "Concluído".
+- Turmas arquivadas: menu "Turmas arquivadas" (consulta; o coordenador pode reabrir). Também dá para arquivar manualmente na página da turma.
+- O mesmo aluno é ligado entre séries pelo RM ("Trajetória no curso" na página do aluno).
+
+## Relatório de evidência da Busca Ativa
+- Alertas e Busca Ativa › "Relatório de evidência": por curso/turma e período, em tela, PDF ou Excel. Versão só RM (sem nomes e sem anotações) para anexar ao relatório; versão interna com nomes. Cada emissão é auditada.

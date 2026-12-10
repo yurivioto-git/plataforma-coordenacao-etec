@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}Turmas arquivadas{% endblock %}
+{% block conteudo %}
+<nav class="small mb-2"><a href="{% url 'painel' %}">Painel</a> › Turmas arquivadas</nav>
+<h1 class="h3">Turmas arquivadas</h1>
+<p class="text-muted">Anos letivos encerrados. Nada é apagado: frequência, menções, Busca Ativa e a trajetória de cada aluno continuam disponíveis para consulta, mas a edição fica bloqueada. As turmas são arquivadas automaticamente quando a primeira importação do novo ano letivo chega.</p>
+{% for curso, ano, turmas in grupos %}
+<div class="card mb-3"><div class="card-body">
+  <h2 class="h5">{{ curso.nome }} · {{ ano|default:"s/ ano" }}</h2>
+  <table class="table table-sm mb-0 tabela-compacta"><thead><tr><th>Turma</th><th>Arquivada em</th><th>Alunos</th><th>Concluídos</th><th>Motivo</th><th></th></tr></thead><tbody>
+  {% for t in turmas %}<tr>
+    <td><a href="{% url 'turma' t.pk %}">{{ t.rotulo }}</a></td>
+    <td>{{ t.arquivada_em|date:"d/m/Y" }}</td><td>{{ t.n_alunos }}</td><td>{{ t.n_concluidos }}</td><td class="small text-muted">{{ t.motivo_arquivamento }}</td>
+    <td class="text-end text-nowrap">
+      <a class="btn btn-sm btn-outline-primary" href="{% url 'apresentacao_mencoes' t.pk %}?bim=consolidado">Menções</a>
+      {% if t.pode_gerenciar %}<form class="d-inline" method="post" action="{% url 'reabrir_turma' t.pk %}" onsubmit="return confirm('Reabrir esta turma para edição?')">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Reabrir</button></form>{% endif %}
+    </td></tr>{% endfor %}
+  </tbody></table>
+</div></div>
+{% empty %}
+<div class="alert alert-info">Nenhuma turma arquivada ainda.</div>
+{% endfor %}
+{% endblock %}

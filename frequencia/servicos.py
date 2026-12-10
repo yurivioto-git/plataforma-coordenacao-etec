@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from escola.arquivo import exigir_aberta, virar_ano
 from escola.models import Aluno, Curso, Turma, mesma_habilitacao, mesma_habilitacao_com_sufixo, registrar
 
 from . import nsa
@@ -69,6 +70,8 @@ def importar(conteudo: bytes, nome_arquivo: str, usuario=None, cursos_permitidos
         raise PermissionError(MSG_CURSO_ALHEIO.format(curso=curso))
     turma, _ = Turma.objects.get_or_create(curso=curso, ano=cab.ano, serie=cab.serie, nome=cab.turma)
     letivo = (cab.periodo_fim or cab.periodo_inicio or timezone.localdate()).year
+    exigir_aberta(turma)
+    virar_ano(curso, letivo, usuario)
     if turma.ano_letivo is None or letivo > turma.ano_letivo:
         turma.ano_letivo = letivo
         turma.save(update_fields=["ano_letivo"])

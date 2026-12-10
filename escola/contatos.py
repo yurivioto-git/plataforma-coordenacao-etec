@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 
 from .acesso import alunos_visiveis
+from .arquivo import exigir_aberta
 from .models import ContatoResponsavel, registrar
 
 
@@ -41,6 +42,7 @@ def _erro(request, form):
 @require_POST
 def adicionar(request, aluno_id):
     aluno = get_object_or_404(alunos_visiveis(request.user), pk=aluno_id)
+    exigir_aberta(aluno.turma)
     form = ContatoResponsavelForm(request.POST)
     if form.is_valid():
         c = form.save(commit=False)
@@ -56,6 +58,7 @@ def adicionar(request, aluno_id):
 @require_POST
 def editar(request, pk):
     c = get_object_or_404(ContatoResponsavel.objects.filter(aluno__in=alunos_visiveis(request.user)), pk=pk)
+    exigir_aberta(c.aluno.turma)
     form = ContatoResponsavelForm(request.POST, instance=c)
     if form.is_valid():
         form.save()
@@ -70,6 +73,7 @@ def editar(request, pk):
 def remover(request, pk):
     c = get_object_or_404(ContatoResponsavel.objects.filter(aluno__in=alunos_visiveis(request.user)), pk=pk)
     aluno = c.aluno
+    exigir_aberta(aluno.turma)
     registrar(request.user, "contato da família removido", aluno=aluno, detalhe=str(c))
     c.delete()
     messages.success(request, "Contato removido.")

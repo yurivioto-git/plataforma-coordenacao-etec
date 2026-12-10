@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block titulo %}Relatório de evidência{% endblock %}
+{% block conteudo %}
+<nav class="small mb-2"><a href="{% url 'alertas' %}">Alertas e Busca Ativa</a> › Relatório de evidência</nav>
+<h1 class="h3">Relatório de evidência da Busca Ativa</h1>
+<p class="text-muted">Comprova o trabalho de Busca Ativa no período: alertas, contatos feitos (data, canal, resultado) e o tempo até o primeiro contato. Pronto para anexar ao Relatório de Coordenação.</p>
+<form method="get" class="card card-body mb-3 row g-2">
+  <div class="row g-2">
+    <div class="col-md-3"><label class="form-label small">Curso</label>
+      <select name="curso" class="form-select form-select-sm" required>{% for c in cursos %}<option value="{{ c.pk }}" {% if c.pk|stringformat:"s" == curso_sel %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label small">Turma</label>
+      <select name="turma" class="form-select form-select-sm"><option value="">Todas</option>{% for t in turmas %}<option value="{{ t.pk }}" {% if t.pk|stringformat:"s" == turma_sel %}selected{% endif %}>{{ t.rotulo }} · {{ t.ano_letivo|default:t.ano }}{% if t.arquivada %} (arquivada){% endif %}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small">De</label><input type="date" name="inicio" value="{{ inicio }}" class="form-control form-control-sm"></div>
+    <div class="col-md-2"><label class="form-label small">Até</label><input type="date" name="fim" value="{{ fim }}" class="form-control form-control-sm"></div>
+    <div class="col-md-2 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="nomes" value="1" id="nomes" {% if nomes %}checked{% endif %}><label class="form-check-label small" for="nomes">Com nomes e anotações (uso interno)</label></div></div>
+  </div>
+  <div class="d-flex flex-wrap gap-2 mt-2">
+    <button class="btn btn-primary btn-sm" name="formato" value="tela">Ver na tela</button>
+    <button class="btn btn-outline-primary btn-sm" name="formato" value="pdf">Baixar PDF</button>
+    <button class="btn btn-outline-primary btn-sm" name="formato" value="xlsx">Baixar Excel</button>
+  </div>
+</form>
+{% if ev %}
+<div class="alert alert-{% if ev.nomes %}warning{% else %}info{% endif %} py-2 small">{{ ev.aviso }}</div>
+<h2 class="h5">{{ titulo }}</h2>
+{% with r=ev.resumo %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-2"><div class="card kpi"><div class="card-body"><div class="rotulo">Alunos</div><div class="valor">{{ r.alunos }}</div></div></div></div>
+  <div class="col-6 col-md-2"><div class="card kpi"><div class="card-body"><div class="rotulo">Alertas</div><div class="valor">{{ r.alertas }}</div></div></div></div>
+  <div class="col-6 col-md-2"><div class="card kpi"><div class="card-body"><div class="rotulo">Contatos</div><div class="valor">{{ r.contatos }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card kpi"><div class="card-body"><div class="rotulo">Atendidos em até {{ r.prazo_horas }} h</div><div class="valor">{{ r.no_prazo }}<small class="fs-6 text-muted"> ({% if r.pct_no_prazo is not None %}{{ r.pct_no_prazo }}%{% else %}–{% endif %})</small></div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card kpi {% if r.sem_contato %}border-danger{% endif %}"><div class="card-body"><div class="rotulo">Sem contato registrado</div><div class="valor">{{ r.sem_contato }}</div></div></div></div>
+</div>
+<p class="small">Resultados: {% for k, v in r.resultados.items %}{{ k }}: <strong>{{ v }}</strong>{% if not forloop.last %} · {% endif %}{% empty %}–{% endfor %}<br>
+Canais: {% for k, v in r.canais.items %}{{ k }}: <strong>{{ v }}</strong>{% if not forloop.last %} · {% endif %}{% empty %}–{% endfor %}</p>
+{% endwith %}
+{% for it in ev.itens %}
+<div class="card mb-2"><div class="card-body py-2">
+  <div class="fw-semibold">{{ it.rotulo }} <span class="text-muted fw-normal small">· {{ it.turma }} · {{ it.situacao }}</span></div>
+  <div class="small text-muted mb-1">Frequência: {{ it.freq }} · Menções: {{ it.mencoes }}</div>
+  {% for x in it.alertas %}<div class="small">▸ <strong>{{ x.alerta.get_tipo_display }}</strong>: {{ x.alerta.detalhe }} (aberto em {{ x.alerta.criado_em|date:"d/m/Y H:i" }}{% if x.alerta.resolvido_em %}, encerrado em {{ x.alerta.resolvido_em|date:"d/m/Y" }}{% endif %}) —
+    {% if x.sem_contato %}<span class="badge text-bg-danger">sem contato</span>{% else %}1º contato após {{ x.horas }} <span class="badge text-bg-{% if x.no_prazo %}success{% else %}warning{% endif %}">{% if x.no_prazo %}no prazo{% else %}fora do prazo{% endif %}</span>{% endif %}</div>{% endfor %}
+  <table class="table table-sm tabela-compacta mt-1 mb-0"><tbody>
+  {% for c in it.contatos %}<tr><td class="text-nowrap">{{ c.data|date:"d/m/Y H:i" }}</td><td>{{ c.get_canal_display }}</td><td>{{ c.get_resultado_display }}</td><td>{{ c.registrado_por|default:"–" }}</td>{% if ev.nomes %}<td>{{ c.com_quem }}</td><td>{{ c.anotacoes }}</td>{% endif %}</tr>{% empty %}<tr><td class="text-muted">Nenhum contato no período.</td></tr>{% endfor %}
+  </tbody></table>
+</div></div>
+{% empty %}<div class="alert alert-secondary">Nenhum alerta ou contato no período.</div>{% endfor %}
+{% endif %}
+{% endblock %}
