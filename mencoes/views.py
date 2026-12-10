@@ -60,6 +60,32 @@ def relatorio_pdf(request, pk):
     return resp
 
 
+GRUPOS_BIM = {
+    "sem_i": ("Sem nenhum I", lambda l: l["total_i"] == 0),
+    "pp": ("1 a 3 I · risco de PP", lambda l: l["nivel"] == "pp"),
+    "reprovacao": ("4 ou mais I · risco de reprovação", lambda l: l["nivel"] == "reprovacao"),
+    "com_i": ("Com pelo menos 1 I", lambda l: l["total_i"] > 0),
+}
+GRUPOS_CONS = {
+    "hoje_pp": ("Risco de PP hoje", lambda l: l["nivel_hoje"] == "pp"),
+    "hoje_rep": ("Risco de reprovação hoje", lambda l: l["nivel_hoje"] == "reprovacao"),
+    "cons_pp": ("Risco de PP no acumulado", lambda l: l["nivel_cons"] == "pp"),
+    "cons_rep": ("Risco de reprovação no acumulado", lambda l: l["nivel_cons"] == "reprovacao"),
+    "persistentes": ("Com I persistente (2+ bimestres)", lambda l: bool(l["persistentes"])),
+    "piorou": ("Piorou no último bimestre", lambda l: l["tendencia"] == "piorou"),
+    "melhorou": ("Melhorou no último bimestre", lambda l: l["tendencia"] == "melhorou"),
+}
+
+
+def _grupo(request, tabela, linhas):
+    """Filtra as linhas pelo card clicado (?grupo=). Devolve (linhas, rótulo ou None)."""
+    chave = request.GET.get("grupo")
+    if chave in tabela:
+        rotulo, teste = tabela[chave]
+        return [l for l in linhas if teste(l)], rotulo
+    return linhas, None
+
+
 def apresentacao(request, pk):
     """“Ver na tela”: página para projetar nas reuniões de pais e professores (só RM, a menos que ?nomes=1)."""
     turma = get_object_or_404(turmas_visiveis(request.user).select_related("curso"), pk=pk)
@@ -72,7 +98,9 @@ def apresentacao(request, pk):
         graficos = {"componentes": cons.componentes, "por": cons.por_componente,
                     "risco": {"hoje": [cons.kpis["hoje_pp"], cons.kpis["hoje_rep"]],
                               "acumulado": [cons.kpis["cons_pp"], cons.kpis["cons_rep"]]}}
+        linhas, grupo = _grupo(request, GRUPOS_CONS, cons.linhas)
         return render(request, "mencoes/consolidado.html", {
+            "linhas": linhas, "grupo": grupo,
             "turma": turma, "rel": rel, "cons": cons, "graficos": graficos, "com_nomes": com_nomes,
             "regra": exportar.REGRA_CONSOLIDADO})
     b = rel.bimestre(int(bim) if bim and bim.isdigit() else None)
@@ -91,7 +119,9 @@ def apresentacao(request, pk):
                                      "series": [{"rotulo": f"{x['bimestre']}º bimestre", "valores": x["valores"]}
                                                 for x in evo["series"]]},
         }
+    linhas, grupo = _grupo(request, GRUPOS_BIM, b.linhas) if b else ([], None)
     return render(request, "mencoes/apresentacao.html", {
+        "linhas": linhas, "grupo": grupo,
         "turma": turma, "rel": rel, "b": b, "graficos": graficos, "com_nomes": com_nomes,
         "fundo": relatorio.COR_FUNDO, "regra": exportar.REGRA,
     })

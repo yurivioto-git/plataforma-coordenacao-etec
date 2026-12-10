@@ -72,3 +72,27 @@ class TabelasJsTest(ConsolidadoTest):
         c = Client(); c.force_login(self.admin)
         for url in (reverse("painel"), reverse("apresentacao_mencoes", args=[self.turma.pk]) + "?bim=consolidado"):
             self.assertContains(c.get(url), "js/tabelas.js")
+
+
+class CardsClicaveisTest(ConsolidadoTest):
+    def test_card_filtra_grupo_e_mostra_nomes(self):
+        c = Client(); c.force_login(self.admin)
+        url = reverse("apresentacao_mencoes", args=[self.turma.pk])
+        r = c.get(url + "?bim=3&nomes=1&grupo=reprovacao")
+        self.assertContains(r, "4 ou mais I")
+        self.assertContains(r, "1 aluno")
+        self.assertContains(r, "ALUNA FICTICIA UM")           # 90001 tem 4 I no 3º bimestre
+        self.assertNotContains(r, "ALUNO FICTICIO DOIS")
+        r = c.get(url + "?bim=3")                              # sem o atalho, nomes continuam ocultos
+        self.assertNotContains(r, "FICTICI")
+        self.assertContains(r, "&grupo=pp#tabela")             # os cards são links para o grupo
+        r = c.get(url + "?bim=consolidado&nomes=1&grupo=piorou")
+        self.assertContains(r, "Piorou no último bimestre")
+        self.assertContains(r, "2 alunos")
+        r = c.get(url + "?bim=consolidado&nomes=1&grupo=melhorou")
+        self.assertContains(r, "ALUNA FICTICIA TRES")
+        self.assertNotContains(r, "ALUNA FICTICIA UM")
+
+    def test_sem_acesso_nao_ve(self):
+        c = Client(); c.force_login(User.objects.create_user("x", "x@x.com", "y" * 12))
+        self.assertEqual(c.get(reverse("apresentacao_mencoes", args=[self.turma.pk]) + "?nomes=1&grupo=pp").status_code, 404)

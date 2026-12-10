@@ -6,6 +6,10 @@
   .tabela-apres th { position: sticky; top: 0; background: #d3d3d3; text-align: center; z-index: 1; }
   .tabela-apres td, .tabela-apres th { padding: .25rem .5rem; }
   .sit-pp { color: #9c6500; font-weight: 600; } .sit-rep { color: #b02a37; font-weight: 700; }
+  a.card-link { text-decoration: none; color: inherit; display: block; height: 100%; }
+  a.card-link .card { transition: box-shadow .15s, transform .1s; }
+  a.card-link:hover .card, a.card-link:focus .card { box-shadow: 0 .4rem 1rem rgba(0,0,0,.18); transform: translateY(-1px); }
+  a.card-link.ativo .card { outline: 3px solid #7a1f2b; }
   @media print { .no-print, nav.navbar { display: none !important; } .card { break-inside: avoid; } }
 </style>
 <div class="apres">
@@ -27,22 +31,23 @@
 </ul>
 {% with k=cons.kpis %}
 <div class="row g-3 mb-3">
-  <div class="col-6 col-lg"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Alunos no ano</div><div class="valor">{{ k.avaliados }}</div><div class="small text-muted">bimestres {{ cons.bimestres|join:", " }}</div></div></div></div>
-  <div class="col-6 col-lg"><div class="card kpi h-100 border-warning"><div class="card-body"><div class="rotulo">Risco de PP · hoje / acumulado</div><div class="valor text-warning">{{ k.hoje_pp }} <span class="fs-4">/ {{ k.cons_pp }}</span></div></div></div></div>
-  <div class="col-6 col-lg"><div class="card kpi h-100 border-danger"><div class="card-body"><div class="rotulo">Risco de reprovação · hoje / acumulado</div><div class="valor text-danger">{{ k.hoje_rep }} <span class="fs-4">/ {{ k.cons_rep }}</span></div></div></div></div>
-  <div class="col-6 col-lg"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Com I persistente (2+ bimestres)</div><div class="valor">{{ k.persistentes }}</div></div></div></div>
-  <div class="col-6 col-lg"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Piorou / melhorou no último bim</div><div class="valor"><span class="text-danger">{{ k.piorou }}</span> <span class="fs-4">/ <span class="text-success">{{ k.melhorou }}</span></span></div></div></div></div>
+  <div class="col-6 col-lg"><a class="card-link" href="?bim=consolidado&nomes=1#tabela" title="Ver todos, com nomes"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Alunos no ano</div><div class="valor">{{ k.avaliados }}</div><div class="small text-muted">bimestres {{ cons.bimestres|join:", " }}</div></div></div></a></div>
+  <div class="col-6 col-lg"><div class="card kpi h-100 border-warning"><div class="card-body"><div class="rotulo">Risco de PP · hoje / acumulado</div><div class="valor text-warning"><a class="text-warning text-decoration-none" href="?bim=consolidado&nomes=1&grupo=hoje_pp#tabela" title="Alunos em risco de PP hoje">{{ k.hoje_pp }}</a> <span class="fs-4">/ <a class="text-warning text-decoration-none" href="?bim=consolidado&nomes=1&grupo=cons_pp#tabela" title="Alunos em risco de PP no acumulado">{{ k.cons_pp }}</a></span></div><div class="small text-muted">clique no número</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card kpi h-100 border-danger"><div class="card-body"><div class="rotulo">Risco de reprovação · hoje / acumulado</div><div class="valor text-danger"><a class="text-danger text-decoration-none" href="?bim=consolidado&nomes=1&grupo=hoje_rep#tabela" title="Alunos em risco de reprovação hoje">{{ k.hoje_rep }}</a> <span class="fs-4">/ <a class="text-danger text-decoration-none" href="?bim=consolidado&nomes=1&grupo=cons_rep#tabela" title="Alunos em risco de reprovação no acumulado">{{ k.cons_rep }}</a></span></div><div class="small text-muted">clique no número</div></div></div></div>
+  <div class="col-6 col-lg"><a class="card-link {% if request.GET.grupo == 'persistentes' %}ativo{% endif %}" href="?bim=consolidado&nomes=1&grupo=persistentes#tabela" title="Alunos com I em 2 ou mais bimestres"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Com I persistente (2+ bimestres)</div><div class="valor">{{ k.persistentes }}</div></div></div></a></div>
+  <div class="col-6 col-lg"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Piorou / melhorou no último bim</div><div class="valor"><a class="text-danger text-decoration-none" href="?bim=consolidado&nomes=1&grupo=piorou#tabela" title="Quem piorou">{{ k.piorou }}</a> <span class="fs-4">/ <a class="text-success text-decoration-none" href="?bim=consolidado&nomes=1&grupo=melhorou#tabela" title="Quem melhorou">{{ k.melhorou }}</a></span></div><div class="small text-muted">clique no número</div></div></div></div>
 </div>
 {% endwith %}
 <div class="row g-3 mb-3">
   <div class="col-lg-8"><div class="card h-100"><div class="card-body"><h4 class="h6">Alunos com I por disciplina</h4><canvas id="g-comp" height="150"></canvas></div></div></div>
   <div class="col-lg-4"><div class="card h-100"><div class="card-body"><h4 class="h6">Alunos em risco: hoje × acumulado</h4><canvas id="g-risco" height="230"></canvas></div></div></div>
 </div>
-<div class="card mb-3"><div class="card-body p-2">
+<div class="card mb-3" id="tabela"><div class="card-body p-2">
+  {% if grupo %}<div class="alert alert-secondary py-1 mx-2 mt-2 mb-1 d-flex justify-content-between align-items-center"><span><strong>{{ grupo }}</strong>: {{ linhas|length }} aluno{{ linhas|length|pluralize }}</span><a class="btn btn-sm btn-outline-dark no-print" href="?bim=consolidado{% if com_nomes %}&nomes=1{% endif %}#tabela">Ver todos</a></div>{% endif %}
   <h4 class="h6 px-2 pt-2">Cada aluno no ano {% if not com_nomes %}<span class="text-muted fw-normal">(identificados só pelo RM)</span>{% endif %}</h4>
   <div class="table-responsive"><table class="table table-sm table-bordered mb-0 tabela-apres align-middle">
     <thead><tr><th>RM</th>{% if com_nomes %}<th>Nome</th>{% endif %}{% for n in cons.bimestres %}<th>I no {{ n }}º bim</th>{% endfor %}<th>Tendência</th><th>Situação hoje</th><th>Componentes distintos com I (acumulado)</th><th>Situação consolidada</th><th>I persistente em</th></tr></thead>
-    <tbody>{% for l in cons.linhas %}
+    <tbody>{% for l in linhas %}
       <tr><td class="fw-semibold">{{ l.rm }}</td>{% if com_nomes %}<td>{{ l.nome }}</td>{% endif %}
         {% for v in l.i_por_bim %}<td class="text-center">{% if v is None %}–{% else %}{{ v }}{% endif %}</td>{% endfor %}
         <td class="text-center {% if l.tendencia == 'piorou' %}text-danger fw-bold{% elif l.tendencia == 'melhorou' %}text-success{% endif %}">{% if l.tendencia == 'piorou' %}▲ piorou{% elif l.tendencia == 'melhorou' %}▼ melhorou{% elif l.tendencia %}= igual{% endif %}</td>
