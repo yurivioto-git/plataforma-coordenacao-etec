@@ -57,6 +57,10 @@ class Relatorio:
         return next((b for b in self.bimestres if b.numero == numero), self.bimestres[-1])
 
     @property
+    def consolidado(self):
+        return consolidar(self) if len(self.bimestres) > 1 else None
+
+    @property
     def evolucao(self):
         return [{"bimestre": b.numero, **b.kpis} for b in self.bimestres]
 
@@ -118,3 +122,68 @@ def montar(turma, com_nomes=False):
 
 def _media(xs):
     return round(sum(xs) / len(xs), 1) if xs else None
+
+
+# ------------------------------------------------------------------------------------------ consolidado
+@dataclass
+class Consolidado:
+    bimestres: list           # números dos bimestres com menções (ex.: [1, 2, 3])
+    componentes: list
+    linhas: list              # um dict por aluno (ver consolidar)
+    kpis: dict
+    por_componente: dict      # {"acumulado": [alunos], "persistente": [alunos], "ultimo": [alunos]}
+    ultimo: int
+
+
+def consolidar(rel):
+    """Visão do ano todo por aluno. Dois cenários, porque somar bimestres sem critério contaria duas vezes o mesmo
+    componente: “hoje” = I no último bimestre importado; “acumulado” = componentes DISTINTOS com I em qualquer
+    bimestre (pior cenário, sem considerar recuperação). “Persistente” = I em 2 ou mais bimestres."""
+    if not rel.bimestres:
+        return None
+    nums = [b.numero for b in rel.bimestres]
+    ultimo = nums[-1]
+    comps = []
+    for b in reversed(rel.bimestres):  # ordem do PDF mais recente primeiro
+        for c in b.componentes:
+            if c not in comps:
+                comps.append(c)
+    alunos = {}
+    for b in rel.bimestres:
+        for l in b.linhas:
+            a = alunos.setdefault(l["pk"], {"rm": l["rm"], "nome": l["nome"], "pk": l["pk"], "grade": {}})
+            a["grade"][b.numero] = dict(zip(b.componentes, l["valores"]))
+    linhas = []
+    for a in alunos.values():
+        g = a["grade"]
+        i_bim = [(sum(1 for v in g[n].values() if v == "I") if n in g else None) for n in nums]
+        acumulado = [c for c in comps if any(g.get(n, {}).get(c) == "I" for n in nums)]
+        persist = [c for c in comps if sum(1 for n in nums if g.get(n, {}).get(c) == "I") >= 2]
+        presentes = [x for x in i_bim if x is not None]
+        hoje = i_bim[-1] if i_bim[-1] is not None else (presentes[-1] if presentes else 0)
+        tend = ""
+        if len(presentes) >= 2:
+            tend = "piorou" if presentes[-1] > presentes[-2] else "melhorou" if presentes[-1] < presentes[-2] else "igual"
+        linhas.append({
+            "rm": a["rm"], "nome": a["nome"], "pk": a["pk"], "i_por_bim": i_bim, "hoje": hoje,
+            "acumulado": acumulado, "persistentes": persist, "tendencia": tend,
+            "situacao_hoje": situacao(hoje, ultimo), "nivel_hoje": nivel(hoje),
+            "situacao_cons": situacao(len(acumulado), ultimo), "nivel_cons": nivel(len(acumulado)),
+        })
+    linhas.sort(key=lambda l: (-len(l["acumulado"]), -l["hoje"], l["nome"] or l["rm"]))
+    def conta(campo, valor):
+        return sum(1 for l in linhas if l[campo] == valor)
+    kpis = {
+        "avaliados": len(linhas),
+        "hoje_pp": conta("nivel_hoje", "pp"), "hoje_rep": conta("nivel_hoje", "reprovacao"),
+        "cons_pp": conta("nivel_cons", "pp"), "cons_rep": conta("nivel_cons", "reprovacao"),
+        "piorou": conta("tendencia", "piorou"), "melhorou": conta("tendencia", "melhorou"),
+        "persistentes": sum(1 for l in linhas if l["persistentes"]),
+        "pioraram_de_nivel": sum(1 for l in linhas if l["nivel_cons"] != l["nivel_hoje"]),
+    }
+    por = {
+        "acumulado": [sum(1 for l in linhas if c in l["acumulado"]) for c in comps],
+        "persistente": [sum(1 for l in linhas if c in l["persistentes"]) for c in comps],
+        "ultimo": [sum(1 for a in alunos.values() if a["grade"].get(ultimo, {}).get(c) == "I") for c in comps],
+    }
+    return Consolidado(bimestres=nums, componentes=comps, linhas=linhas, kpis=kpis, por_componente=por, ultimo=ultimo)

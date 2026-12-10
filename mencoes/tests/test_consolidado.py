@@ -1,0 +1,67 @@
+from django.contrib.auth.models import User
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from escola.models import Aluno, Curso
+from frequencia.servicos import importar
+from frequencia.tests import fabrica
+from mencoes import exportar, relatorio
+from mencoes.models import ImportacaoMencoes, Mencao
+
+ALUNOS = [("90001", "ALUNA FICTICIA UM", 100, 5), ("90002", "ALUNO FICTICIO DOIS", 100, 6),
+          ("90003", "ALUNA FICTICIA TRES", 100, 7)]
+COMPS = ["LP", "MAT", "FIS", "QUI", "PW I"]
+# 3 bimestres. 90001: I em MAT nos 3 (persistente); 90002: piora; 90003: melhora.
+NOTAS = {
+    1: {"90001": ["B", "I", "B", "B", "B"], "90002": ["B", "B", "B", "B", "B"], "90003": ["I", "I", "I", "B", "B"]},
+    2: {"90001": ["B", "I", "I", "B", "B"], "90002": ["B", "I", "B", "B", "B"], "90003": ["I", "I", "B", "B", "B"]},
+    3: {"90001": ["B", "I", "I", "I", "I"], "90002": ["I", "I", "B", "B", "B"], "90003": ["B", "B", "B", "B", "B"]},
+}
+
+
+class ConsolidadoTest(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin", "a@x.com", "x" * 12)
+        Curso.objects.create(nome="DS", habilitacao_nsa=fabrica.HAB)
+        self.turma = importar(fabrica.relacao(ALUNOS), "r.xlsx", self.admin)[0].turma
+        for bim, por_rm in NOTAS.items():
+            imp = ImportacaoMencoes.objects.create(turma=self.turma, ano_letivo=self.turma.ano_letivo, bimestre=bim,
+                                                   arquivo_nome="x", arquivo_hash=f"h{bim}")
+            for rm, vals in por_rm.items():
+                a = Aluno.objects.get(rm=rm)
+                for j, (c, v) in enumerate(zip(COMPS, vals)):
+                    Mencao.objects.create(aluno=a, ano_letivo=self.turma.ano_letivo, bimestre=bim, componente=c,
+                                          ordem=j, valor=v, importacao=imp)
+
+    def test_regras(self):
+        cons = relatorio.montar(self.turma).consolidado
+        l = {x["rm"]: x for x in cons.linhas}
+        # 90001: I por bim 1, 2, 3 → hoje 4 (reprovação); acumulado MAT, FIS, QUI, PW I = 4
+        self.assertEqual(l["90001"]["i_por_bim"], [1, 2, 4])
+        self.assertEqual(l["90001"]["nivel_hoje"], "reprovacao")
+        self.assertEqual(l["90001"]["persistentes"], ["MAT", "FIS"])
+        self.assertEqual(l["90001"]["tendencia"], "piorou")
+        # 90002: hoje 2 I (PP), acumulado 2 (MAT, LP) → PP
+        self.assertEqual((l["90002"]["hoje"], len(l["90002"]["acumulado"])), (2, 2))
+        # 90003 melhorou; hoje sem I, mas acumulado 3 (LP, MAT, FIS) → PP no pior cenário
+        self.assertEqual(l["90003"]["tendencia"], "melhorou")
+        self.assertEqual((l["90003"]["nivel_hoje"], l["90003"]["nivel_cons"]), ("ok", "pp"))
+        k = cons.kpis
+        self.assertEqual((k["hoje_rep"], k["cons_rep"], k["piorou"], k["melhorou"]), (1, 1, 2, 1))
+        self.assertEqual(cons.por_componente["persistente"][1], 3)  # MAT persiste em 3 alunos
+
+    def test_tela_excel_e_pdf(self):
+        c = Client(); c.force_login(self.admin)
+        r = c.get(reverse("apresentacao_mencoes", args=[self.turma.pk]) + "?bim=consolidado")
+        self.assertContains(r, "Consolidado das menções")
+        self.assertContains(r, "90001")
+        self.assertNotContains(r, "FICTICIA")
+        r = c.get(reverse("apresentacao_mencoes", args=[self.turma.pk]) + "?bim=consolidado&nomes=1")
+        self.assertContains(r, "FICTICIA")
+        rel = relatorio.montar(self.turma, True)
+        import openpyxl
+        from io import BytesIO
+        wb = openpyxl.load_workbook(BytesIO(exportar.excel(rel)))
+        self.assertIn("Consolidado", wb.sheetnames)
+        self.assertTrue(exportar.pdf(rel).startswith(b"%PDF"))
+        self.assertTrue(exportar.pdf(relatorio.montar(self.turma)).startswith(b"%PDF"))

@@ -13,6 +13,9 @@ from .relatorio import COR_FUNDO, COR_VALOR, VALORES
 NOMES_VALOR = {"I": "I (insatisfatório)", "R": "R (regular)", "B": "B (bom)", "MB": "MB (muito bom)"}
 REGRA = ("Menções: MB, B, R e I (insatisfatória). Até 3 componentes com I no resultado final = Progressão Parcial; "
          "4 ou mais = retenção. FREQ % = frequência atual do aluno.")
+REGRA_CONSOLIDADO = ("Consolidado do ano: “hoje” = menções I do último bimestre importado; “acumulado (pior cenário)” = "
+                     "componentes diferentes com I em qualquer bimestre, sem descontar recuperação; “persistente” = "
+                     "I em 2 ou mais bimestres. Mesmas faixas: 1 a 3 I = risco de PP; 4 ou mais = risco de reprovação.")
 FINO = Side(style="thin", color="999999")
 BORDA = Border(left=FINO, right=FINO, top=FINO, bottom=FINO)
 NEGRITO = Font(bold=True)
@@ -228,10 +231,79 @@ def _aba_resumo(wb, rel):
                  f"A{r0 + len(evo['series']) + 3}")
 
 
+def _aba_consolidado(wb, rel):
+    cons = rel.consolidado
+    if not cons:
+        return
+    ws = wb.create_sheet("Consolidado", 1)
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws["A1"] = f"Consolidado do ano – {rel.titulo}"
+    ws["A1"].font = Font(bold=True, size=14)
+    ws["A2"] = REGRA_CONSOLIDADO
+    ws["A2"].font = Font(italic=True, size=9)
+    k = cons.kpis
+    ws["A3"] = (f"Risco de PP: {k['hoje_pp']} hoje / {k['cons_pp']} acumulado · Risco de reprovação: {k['hoje_rep']} hoje / "
+                f"{k['cons_rep']} acumulado · I persistente: {k['persistentes']} · piorou: {k['piorou']} · melhorou: {k['melhorou']}")
+    nomes = rel.com_nomes
+    cab = ["RM"] + (["Nome"] if nomes else []) + [f"I no {n}º bim" for n in cons.bimestres] + [
+        "Tendência", "Situação hoje", "Qtd. acumulada", "Componentes com I (acumulado)", "Situação consolidada",
+        "I persistente em"]
+    for j, t in enumerate(cab, 1):
+        c = ws.cell(5, j, t)
+        c.font, c.fill, c.border = NEGRITO, CINZA, BORDA
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        ws.column_dimensions[get_column_letter(j)].width = 14
+    ws.row_dimensions[5].height = 40
+    ncol = len(cab)
+    ws.column_dimensions[get_column_letter(ncol - 2)].width = 44
+    ws.column_dimensions[get_column_letter(ncol)].width = 30
+    ws.column_dimensions[get_column_letter(ncol - 1)].width = 22
+    if nomes:
+        ws.column_dimensions["B"].width = 34
+    tend = {"piorou": "▲ piorou", "melhorou": "▼ melhorou", "igual": "= igual", "": ""}
+    for i, l in enumerate(cons.linhas, 6):
+        linha = [l["rm"]] + ([l["nome"]] if nomes else []) + ["–" if v is None else v for v in l["i_por_bim"]] + [
+            tend[l["tendencia"]], l["situacao_hoje"], len(l["acumulado"]), ", ".join(l["acumulado"]),
+            l["situacao_cons"], ", ".join(l["persistentes"]) or "–"]
+        for j, v in enumerate(linha, 1):
+            c = ws.cell(i, j, v)
+            c.border = BORDA
+            c.alignment = Alignment(horizontal="left" if j in (ncol - 2, ncol) else "center", wrap_text=True)
+        fim_cor = {"reprovacao": "F8D7DA", "pp": "FFF3CD"}
+        if l["nivel_cons"] in fim_cor:
+            for j in (ncol - 3, ncol - 1):
+                ws.cell(i, j).fill = PatternFill("solid", fgColor=fim_cor[l["nivel_cons"]])
+        if l["nivel_hoje"] in fim_cor:
+            ws.cell(i, ncol - 4 if False else len(cons.bimestres) + 2 + nomes + 1).fill = PatternFill(
+                "solid", fgColor=fim_cor[l["nivel_hoje"]])
+    ultima = 5 + len(cons.linhas)
+    # totais por componente e gráfico
+    r0 = ultima + 3
+    ws.cell(r0 - 1, 1, "Alunos com I por disciplina").font = Font(bold=True, size=12)
+    rotulos = [("I no último bimestre", "ultimo", "#d62828"), ("I em algum bimestre (acumulado)", "acumulado", "#f4a259"),
+               ("I persistente (2+ bimestres)", "persistente", "#6c757d")]
+    ws.cell(r0, 1, "").font = NEGRITO
+    for j, c in enumerate(cons.componentes, 2):
+        x = ws.cell(r0, j, c)
+        x.font, x.fill, x.border = NEGRITO, CINZA, BORDA
+        x.alignment = Alignment(horizontal="center", wrap_text=True)
+    series = []
+    for r, (nome, chave, cor) in enumerate(rotulos, 1):
+        ws.cell(r0 + r, 1, nome).font = NEGRITO
+        for j, v in enumerate(cons.por_componente[chave], 2):
+            ws.cell(r0 + r, j, v).alignment = Alignment(horizontal="center")
+        series.append(_serie(ws, r0 + r, 2, 1 + len(cons.componentes), nome, cor))
+    cats = Reference(ws, min_col=2, max_col=1 + len(cons.componentes), min_row=r0)
+    ws.add_chart(_grafico("Alunos com I por disciplina", cats, series, largura=26, altura=10), f"A{r0 + 6}")
+
+
 def excel(rel):
     wb = Workbook()
     wb.remove(wb.active)
     _aba_resumo(wb, rel)
+    _aba_consolidado(wb, rel)
     for b in rel.bimestres:
         _aba_bimestre(wb, rel, b)
     saida = BytesIO()
@@ -409,5 +481,48 @@ def pdf(rel, bimestre=None):
         transf = Paragraph("<b>Transferências / inativos:</b> " + (", ".join(b.transferidos) or "nenhum"), peq)
         historia.append(Table([[ga, gb], [gc, [resumo, Spacer(1, 2 * mm), acomp, Spacer(1, 1 * mm), transf]]],
                               colWidths=[util / 2, util / 2], style=[("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    cons = rel.consolidado if bimestre is None else None
+    if cons:
+        historia += [PageBreak(), Paragraph("Consolidado do ano", h1), Paragraph(rel.titulo, norm),
+                     Paragraph(REGRA_CONSOLIDADO, peq), Spacer(1, 3 * mm)]
+        k = cons.kpis
+        historia.append(Paragraph(
+            f"<b>Risco de PP:</b> {k['hoje_pp']} hoje / {k['cons_pp']} acumulado &nbsp;·&nbsp; "
+            f"<b>Risco de reprovação:</b> {k['hoje_rep']} hoje / {k['cons_rep']} acumulado &nbsp;·&nbsp; "
+            f"<b>I persistente:</b> {k['persistentes']} &nbsp;·&nbsp; piorou {k['piorou']}, melhorou {k['melhorou']}", norm))
+        historia.append(Spacer(1, 3 * mm))
+        meia = util / 2 - 4 * mm
+        gc = barras("Alunos com I por disciplina", cons.componentes,
+                    [cons.por_componente["ultimo"], cons.por_componente["acumulado"], cons.por_componente["persistente"]],
+                    ["I no último bimestre", "I em algum bimestre", "I persistente (2+)"],
+                    cores=["#d62828", "#f4a259", "#6c757d"], largura=util, rotulos=True)
+        historia += [gc, PageBreak(), Paragraph("Consolidado do ano: cada aluno", h1), Spacer(1, 2 * mm)]
+        nomes = rel.com_nomes
+        cab = ["RM"] + (["Nome"] if nomes else []) + [f"I {n}º" for n in cons.bimestres] + [
+            "Tendência", "Hoje", "Acum.", "Componentes com I (acumulado)", "Situação consolidada", "Persistente em"]
+        dados = [cab]
+        estilo = [("FONT", (0, 0), (-1, -1), "Helvetica", 6.6), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 6.6),
+                  ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#d3d3d3")),
+                  ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#999999")),
+                  ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]
+        pq = ParagraphStyle("pq", parent=norm, fontSize=6.3, leading=7.4, alignment=0)
+        tend = {"piorou": "piorou", "melhorou": "melhorou", "igual": "igual", "": ""}
+        nb = len(cons.bimestres)
+        for i, l in enumerate(cons.linhas, 1):
+            dados.append([l["rm"]] + ([l["nome"][:28]] if nomes else []) +
+                         ["–" if v is None else v for v in l["i_por_bim"]] +
+                         [tend[l["tendencia"]], l["situacao_hoje"], len(l["acumulado"]),
+                          Paragraph(", ".join(l["acumulado"]) or "–", pq), l["situacao_cons"],
+                          Paragraph(", ".join(l["persistentes"]) or "–", pq)])
+            if l["nivel_cons"] in ("pp", "reprovacao"):
+                c_ = colors.HexColor("#F8D7DA" if l["nivel_cons"] == "reprovacao" else "#FFF3CD")
+                estilo.append(("BACKGROUND", (-2, i), (-2, i), c_))
+            if l["tendencia"] == "piorou":
+                estilo.append(("TEXTCOLOR", (1 + nomes + nb, i), (1 + nomes + nb, i), colors.HexColor("#b02a37")))
+        fixas = [20 * mm] + ([38 * mm] if nomes else []) + [11 * mm] * nb + [16 * mm, 27 * mm, 10 * mm]
+        resto = util - sum(fixas) - 30 * mm
+        t = Table(dados, repeatRows=1, colWidths=fixas + [resto * 0.6, 30 * mm, resto * 0.4])
+        t.setStyle(TableStyle(estilo))
+        historia.append(t)
     doc.build(historia)
     return saida.getvalue()

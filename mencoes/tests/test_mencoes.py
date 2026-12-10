@@ -248,7 +248,7 @@ class MencoesTest(TestCase):
         r = self.client.get(reverse("planilha_mencoes", args=[turma.pk]))
         self.assertEqual(r.status_code, 200)
         wb = openpyxl.load_workbook(BytesIO(r.content))
-        self.assertEqual(wb.sheetnames, ["Resumo", "3º Bimestre", "4º Bimestre"])
+        self.assertEqual(wb.sheetnames, ["Resumo", "Consolidado", "3º Bimestre", "4º Bimestre"])
         tudo = " ".join(str(c) for ws in wb for row in ws.iter_rows(values_only=True) for c in row if c)
         self.assertNotIn("FICTICIA", tudo)
         self.assertIn("Retenção", tudo)

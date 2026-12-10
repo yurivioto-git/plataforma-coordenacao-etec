@@ -38,6 +38,7 @@
 {% else %}
 <ul class="nav nav-pills mb-3 no-print">
   {% for x in rel.bimestres %}<li class="nav-item"><a class="nav-link {% if x.numero == b.numero %}active{% endif %}" href="?bim={{ x.numero }}{% if com_nomes %}&nomes=1{% endif %}">{{ x.numero }}º bimestre</a></li>{% endfor %}
+  {% if rel.consolidado %}<li class="nav-item"><a class="nav-link" href="?bim=consolidado{% if com_nomes %}&nomes=1{% endif %}">Consolidado do ano</a></li>{% endif %}
 </ul>
 <h3 class="h5 d-none d-print-block">{{ b.numero }}º bimestre</h3>
 

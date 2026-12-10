@@ -66,6 +66,15 @@ def apresentacao(request, pk):
     com_nomes = request.GET.get("nomes") == "1"
     rel = relatorio.montar(turma, com_nomes)
     bim = request.GET.get("bim")
+    if bim == "consolidado" and rel.consolidado:
+        registrar(request.user, "consolidado de menções", detalhe=f"{turma} {'com nomes' if com_nomes else 'só RM'}")
+        cons = rel.consolidado
+        graficos = {"componentes": cons.componentes, "por": cons.por_componente,
+                    "risco": {"hoje": [cons.kpis["hoje_pp"], cons.kpis["hoje_rep"]],
+                              "acumulado": [cons.kpis["cons_pp"], cons.kpis["cons_rep"]]}}
+        return render(request, "mencoes/consolidado.html", {
+            "turma": turma, "rel": rel, "cons": cons, "graficos": graficos, "com_nomes": com_nomes,
+            "regra": exportar.REGRA_CONSOLIDADO})
     b = rel.bimestre(int(bim) if bim and bim.isdigit() else None)
     registrar(request.user, "apresentação de menções", detalhe=f"{turma} {'com nomes' if com_nomes else 'só RM'}")
     graficos = None
