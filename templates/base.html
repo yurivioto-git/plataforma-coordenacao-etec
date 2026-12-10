@@ -36,7 +36,7 @@
     {% endif %}
   </div>
 </nav>
-<main class="container pb-5">
+<main class="{% block main_class %}container{% endblock %} pb-5">
   {% for m in messages %}
     <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}{{ m.tags }}{% endif %} alert-dismissible fade show">{{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
   {% endfor %}

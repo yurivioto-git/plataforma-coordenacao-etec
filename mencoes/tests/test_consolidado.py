@@ -96,3 +96,13 @@ class CardsClicaveisTest(ConsolidadoTest):
     def test_sem_acesso_nao_ve(self):
         c = Client(); c.force_login(User.objects.create_user("x", "x@x.com", "y" * 12))
         self.assertEqual(c.get(reverse("apresentacao_mencoes", args=[self.turma.pk]) + "?nomes=1&grupo=pp").status_code, 404)
+
+
+class LayoutLargoTest(ConsolidadoTest):
+    def test_paginas_largas_sem_container_fixo_e_botao_so_tabela(self):
+        c = Client(); c.force_login(self.admin)
+        url = reverse("apresentacao_mencoes", args=[self.turma.pk])
+        for q in ("?bim=consolidado&nomes=1", "?bim=3&nomes=1"):
+            r = c.get(url + q)
+            self.assertContains(r, '<main class="container-fluid px-3 pb-5">')
+            self.assertContains(r, 'id="so-tabela"')

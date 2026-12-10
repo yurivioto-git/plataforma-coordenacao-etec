@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block titulo %}Menções · {{ turma.rotulo }}{% endblock %}
+{% block main_class %}container-fluid px-3{% endblock %}
 {% block conteudo %}
 <style>
-  .apres { font-size: 1.05rem; }
+  .apres { font-size: .95rem; }
   .apres .kpi .valor { font-size: 2.8rem; }
-  .cel { font-weight: 600; text-align: center; min-width: 2.4rem; }
+  .cel { font-weight: 600; text-align: center; min-width: 1.7rem; }
   .tabela-apres td.cel-I, .tabela-apres tr.cel-I > td { background-color: #F8D7DA !important; color: #9C0006 !important; box-shadow: none !important; }
   .tabela-apres td.cel-R, .tabela-apres tr.cel-R > td { background-color: #FFF3CD !important; box-shadow: none !important; }
   .tabela-apres td.cel-B, .tabela-apres tr.cel-B > td { background-color: #D1E7DD !important; box-shadow: none !important; }
@@ -12,11 +13,14 @@
   .tabela-apres td.situacao { white-space: nowrap; }
   .tabela-apres .sit-pp { color: #9c6500; } .tabela-apres .sit-rep { color: #b02a37; }
   .tabela-apres th { position: sticky; top: 0; background: #d3d3d3; text-align: center; z-index: 1; }
-  .tabela-apres td, .tabela-apres th { padding: .25rem .5rem; }
+  .tabela-apres { font-size: .78rem; width: 100%; } .tabela-apres td, .tabela-apres th { padding: .12rem .3rem; line-height: 1.15; }
+  .tabela-apres .nome { white-space: nowrap; } .tabela-apres th { font-size: .72rem; }
+  :fullscreen .tabela-apres { font-size: .7rem; } :fullscreen .tabela-apres td, :fullscreen .tabela-apres th { padding: .08rem .22rem; }
   a.card-link { text-decoration: none; color: inherit; display: block; height: 100%; }
   a.card-link .card { transition: box-shadow .15s, transform .1s; }
   a.card-link:hover .card, a.card-link:focus .card { box-shadow: 0 .4rem 1rem rgba(0,0,0,.18); transform: translateY(-1px); }
   a.card-link.ativo .card { outline: 3px solid #7a1f2b; }
+  .so-tabela .grafs { display: none !important; }
   @media print { .no-print, nav.navbar { display: none !important; } .card { break-inside: avoid; } }
   :fullscreen, :fullscreen body { background: #fff; }
 </style>
@@ -29,6 +33,7 @@
   <div class="d-flex flex-wrap gap-2">
     <a class="btn btn-primary btn-sm" href="{% url 'planilha_mencoes' turma.pk %}{% if com_nomes %}?nomes=1{% endif %}">Baixar Excel</a>
     <a class="btn btn-primary btn-sm" href="{% url 'relatorio_mencoes' turma.pk %}{% if com_nomes %}?nomes=1{% endif %}">Baixar PDF</a>
+    <button class="btn btn-outline-secondary btn-sm" type="button" id="so-tabela" title="Esconde cards e gráficos para ver a tabela inteira">Só a tabela</button>
     <button class="btn btn-outline-secondary btn-sm" type="button" id="tela-cheia">Tela cheia</button>
     {% if com_nomes %}<a class="btn btn-outline-danger btn-sm" href="?{% if b %}bim={{ b.numero }}{% endif %}">Ocultar nomes</a>
     {% else %}<a class="btn btn-outline-secondary btn-sm" href="?nomes=1{% if b %}&bim={{ b.numero }}{% endif %}" title="Só para uso interno da coordenação">Mostrar nomes (uso interno)</a>{% endif %}
@@ -46,7 +51,7 @@
 </ul>
 <h3 class="h5 d-none d-print-block">{{ b.numero }}º bimestre</h3>
 
-<div class="row g-3 mb-3">
+<div class="row g-3 mb-3 grafs">
   <div class="col-6 col-lg"><a class="card-link" href="?bim={{ b.numero }}&nomes=1#tabela" title="Ver todos os alunos, com nomes"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Alunos avaliados</div><div class="valor">{{ b.kpis.avaliados }}</div><div class="small text-muted">{{ b.kpis.ativos }} matriculados (ativos)</div></div></div></a></div>
   <div class="col-6 col-lg"><a class="card-link {% if grupo and request.GET.grupo == 'sem_i' %}ativo{% endif %}" href="?bim={{ b.numero }}&nomes=1&grupo=sem_i#tabela" title="Ver os alunos deste grupo, com nomes"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Sem nenhum I</div><div class="valor text-success">{{ b.kpis.sem_i }}</div></div></div></a></div>
   <div class="col-6 col-lg"><a class="card-link {% if grupo and request.GET.grupo == 'pp' %}ativo{% endif %}" href="?bim={{ b.numero }}&nomes=1&grupo=pp#tabela" title="Ver os alunos deste grupo, com nomes"><div class="card kpi h-100 border-warning"><div class="card-body"><div class="rotulo">1 a 3 I · risco de PP</div><div class="valor text-warning">{{ b.kpis.pp }}</div></div></div></a></div>
@@ -54,7 +59,7 @@
   <div class="col-12 col-lg"><a class="card-link {% if grupo and request.GET.grupo == 'com_i' %}ativo{% endif %}" href="?bim={{ b.numero }}&nomes=1&grupo=com_i#tabela" title="Ver os alunos deste grupo, com nomes"><div class="card kpi h-100"><div class="card-body"><div class="rotulo">Total de I na turma</div><div class="valor">{{ b.kpis.total_i }}</div><div class="small text-muted">clique: alunos com I</div></div></div></a></div>
 </div>
 
-<div class="row g-3 mb-3">
+<div class="row g-3 mb-3 grafs">
   <div class="col-lg-6"><div class="card h-100"><div class="card-body"><h4 class="h6">Total de I por disciplina</h4><canvas id="g-total-i" height="230"></canvas></div></div></div>
   <div class="col-lg-6"><div class="card h-100"><div class="card-body"><h4 class="h6">Menções por disciplina</h4><canvas id="g-mencoes" height="230"></canvas></div></div></div>
   <div class="col-lg-4"><div class="card h-100"><div class="card-body"><h4 class="h6">Alunos por quantidade de I</h4><canvas id="g-dist" height="230"></canvas></div></div></div>
@@ -71,7 +76,7 @@
     <thead><tr><th>RM</th>{% if com_nomes %}<th>Nome</th>{% endif %}{% for c in b.componentes %}<th>{{ c }}</th>{% endfor %}<th>Total de I</th><th>FREQ %</th><th>Situação</th></tr></thead>
     <tbody>
     {% for l in linhas %}
-      <tr><td class="fw-semibold">{{ l.rm }}</td>{% if com_nomes %}<td>{{ l.nome }}</td>{% endif %}
+      <tr><td class="fw-semibold">{{ l.rm }}</td>{% if com_nomes %}<td class="nome">{{ l.nome }}</td>{% endif %}
         {% for v in l.valores %}<td class="cel cel-{{ v }}">{{ v }}</td>{% endfor %}
         <td class="text-center fw-bold {% if l.nivel == 'reprovacao' %}text-danger{% endif %}">{{ l.total_i }}</td>
         <td class="text-center {% if l.freq is not None and l.freq < 75 %}text-danger fw-bold{% endif %}">{% if l.freq is None %}–{% else %}{{ l.freq|floatformat:2 }}{% endif %}</td>
@@ -123,6 +128,7 @@ if (document.getElementById('g-evo')) {
     data: {labels: d.evolucao_disciplinas.componentes, datasets: d.evolucao_disciplinas.series.map((s, i) =>
       ({label: s.rotulo, data: s.valores, backgroundColor: tons[i % 4]}))}});
 }
+document.getElementById('so-tabela')?.addEventListener('click', () => document.body.classList.toggle('so-tabela'));
 document.getElementById('tela-cheia')?.addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
 });

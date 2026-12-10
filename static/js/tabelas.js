@@ -10,7 +10,7 @@
   estilo.textContent = '.tf-bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.25rem 0 .5rem}' +
     '.tf-bar input{max-width:16rem}.tf-th{cursor:pointer;user-select:none;white-space:nowrap}' +
     '.tf-th:hover{text-decoration:underline}.tf-seta{font-size:.7em;margin-left:.25em;opacity:.75}' +
-    '.tf-filtros select{width:100%;font-size:.75rem;padding:.1rem .25rem;min-width:5rem}.tf-filtros th{background:#e9e9e9!important;position:static!important}' +
+    '.tf-filtros select{width:100%;min-width:0;font-size:.68rem;padding:0 .1rem;height:1.45rem;background-image:none;text-overflow:ellipsis}.tf-filtros th{background:#e9e9e9!important;position:static!important;padding:.1rem!important;overflow:hidden}' +
     '@media print{.tf-bar,.tf-filtros{display:none!important}}';
   document.head.appendChild(estilo);
 
