@@ -65,3 +65,10 @@ class ConsolidadoTest(TestCase):
         self.assertIn("Consolidado", wb.sheetnames)
         self.assertTrue(exportar.pdf(rel).startswith(b"%PDF"))
         self.assertTrue(exportar.pdf(relatorio.montar(self.turma)).startswith(b"%PDF"))
+
+
+class TabelasJsTest(ConsolidadoTest):
+    def test_script_de_filtro_carregado_nas_paginas(self):
+        c = Client(); c.force_login(self.admin)
+        for url in (reverse("painel"), reverse("apresentacao_mencoes", args=[self.turma.pk]) + "?bim=consolidado"):
+            self.assertContains(c.get(url), "js/tabelas.js")

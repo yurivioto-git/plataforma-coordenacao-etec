@@ -23,7 +23,7 @@
         {% if i.freq.faltas_consecutivas and i.freq.faltas_consecutivas >= 3 %}<div class="text-danger">{{ i.freq.faltas_consecutivas }} dias seguidos</div>{% endif %}
       </td>
       <td class="small">{% if i.risco %}<strong>{{ i.risco.quantidade_i }}</strong> no {{ i.risco.bimestre }}º bim{% if i.risco.tendencia == 'piorou' %} <span class="text-danger" title="Mais I que no bimestre anterior">▲</span>{% elif i.risco.tendencia == 'melhorou' %} <span class="text-success" title="Menos I que no bimestre anterior">▼</span>{% endif %}<div class="text-muted">{{ i.risco.lista_i|join:", " }}</div>{% else %}<span class="text-muted">–</span>{% endif %}</td>
-      <td class="small">
+      <td class="small" data-sort="{% if i.nivel == 'reprovacao' %}Risco de reprovação{% elif i.nivel == 'pp' %}Risco de PP{% else %}Só faltas{% endif %}">
         {% if i.nivel == 'reprovacao' %}<span class="badge text-bg-danger">Risco de reprovação</span>{% elif i.nivel == 'pp' %}<span class="badge text-bg-warning">Risco de PP</span>{% endif %}
         {% if i.faltas %}<span class="badge text-bg-primary">Faltas</span>{% endif %}
       </td>
